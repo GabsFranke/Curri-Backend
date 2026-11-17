@@ -1,0 +1,202 @@
+{
+  "description": "Für Bewerbungen in Deutschland, Österreich und der Schweiz mit vollständiger Mappe. Seite 1 ist ein Deckblatt mit großem, zentriertem Foto, deinem Namen, der Wunschstelle, Kontaktdaten und Kurzprofil; ab Seite 2 folgt der tabellarische Lebenslauf, Daten links, das Neueste zuerst.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lena Brunner",
+        "target_job_title": "Senior HR Business Partnerin",
+        "email": "lena.brunner@email.ch",
+        "phone": "+41 79 418 62 35",
+        "address": "Zürich, Switzerland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lena-brunner-hr"
+          }
+        ]
+      },
+      "summary": "HR Business Partnerin mit zehn Jahren Erfahrung in Schweizer Industrie und Versicherung, heute erste HR-Ansprechpartnerin für drei Geschäftsbereiche mit 640 Mitarbeitenden. Ich führe Rekrutierungs-, Entwicklungs- und Veränderungsprojekte vom ersten Gespräch bis zum unterschriebenen Vertrag und kenne das Schweizer Arbeitsrecht und die Sozialpartnerschaft gut.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "HR Business Partnerin",
+          "company_name": "Helvara Versicherungen AG",
+          "location": "Zürich, Switzerland",
+          "start_date": "2021-04",
+          "end_date": "Present",
+          "description": "Erste HR-Ansprechpartnerin der Führungskräfte dreier Bereiche.",
+          "highlights": [
+            "180 Stellen ohne Einsprache in neue Funktionen und Lohnbänder überführt",
+            "Time-to-Hire mit Interviewleitfaden von 58 auf 37 Tage gesenkt",
+            "Reorganisation von 90 Stellen mit der Personalkommission begleitet",
+            "Coaching von 22 Teamleitenden zu Feedback und Absenzen"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "HR-Fachfrau",
+          "company_name": "Rotec Antriebe AG",
+          "location": "Winterthur, Switzerland",
+          "start_date": "2017-02",
+          "end_date": "2021-03",
+          "description": "Gesamte HR-Arbeit für 420 Mitarbeitende an zwei Standorten.",
+          "highlights": [
+            "Lehrlingsprogramm auf 24 Lernende in vier Berufen ausgebaut",
+            "Jährliche Entwicklungsgespräche in der Produktion eingeführt",
+            "Wechsel der Pensionskasse mit der Personalkommission verhandelt"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "HR-Assistentin",
+          "company_name": "Brunnmatt Logistik AG",
+          "location": "Baden, Switzerland",
+          "start_date": "2015-08",
+          "end_date": "2017-01",
+          "description": "Lohnerfassung, Verträge und Arbeitsbewilligungen für 250 Mitarbeitende.",
+          "highlights": [
+            "Bewilligungsprozess für 60 Grenzgänger übernommen",
+            "Elektronisches Personaldossier mit der IT aufgebaut"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Kaufmännische Lernende",
+          "company_name": "Brunnmatt Logistik AG",
+          "location": "Baden, Switzerland",
+          "start_date": "2009-08",
+          "end_date": "2012-07",
+          "description": "Dreijährige kaufmännische Lehre in HR, Finanzen und Verkauf, danach im HR übernommen.",
+          "highlights": []
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "ZHAW Zurich University of Applied Sciences",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Betriebsökonomie, Human Resources",
+          "start_date": "2012-09",
+          "end_date": "2015-07",
+          "gpa": "5.2",
+          "description": ""
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "KV Baden",
+          "degree_name": "Berufsmaturität",
+          "field_of_study": "Wirtschaft und Dienstleistungen",
+          "start_date": "2009-08",
+          "end_date": "2012-07",
+          "gpa": "",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Richtlinie hybrides Arbeiten",
+          "role": "Projektleitung",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-09",
+          "description": "Regeln für hybrides Arbeiten für 1.200 Mitarbeitende mit Rechtsdienst und IT erarbeitet und eingeführt.",
+          "technologies_used": [
+            "SAP SuccessFactors"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "HR",
+            "skill_list": [
+              "Schweizer Arbeitsrecht",
+              "Rekrutierung",
+              "Vergütung",
+              "Change Management"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "SAP SuccessFactors",
+              "Abacus",
+              "MS Office"
+            ]
+          },
+          {
+            "category_name": "Soft Skills",
+            "skill_list": [
+              "Coaching",
+              "Verhandlung",
+              "Moderation"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "HR-Fachfrau mit eidg. Fachausweis",
+          "issuing_organization": "HRSE",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Employer Branding Award, Silber",
+          "awarding_body": "HR Swiss Awards",
+          "date_awarded": "2023-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "Die Lehre als Instrument zur Mitarbeiterbindung",
+          "publisher_or_conference": "HR Today",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Verein Jobstart Zürich",
+          "role": "Bewerbungscoach",
+          "cause": "Jugendbeschäftigung",
+          "start_date": "2018-03",
+          "end_date": "Present",
+          "description": "Begleite Schulabgängerinnen und Schulabgänger an zwei Abenden im Monat bei ihren ersten Bewerbungen.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Deutsch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Englisch",
+          "proficiency": "Fließend (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Französisch",
+          "proficiency": "Gut (B2)"
+        }
+      ]
+    }
+  }
+}

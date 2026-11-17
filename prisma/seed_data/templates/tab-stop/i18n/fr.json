@@ -1,0 +1,249 @@
+{
+  "description": "Un CV sobre et compatible ATS, dans le style tabulaire allemand, pour le contrôle de gestion, la finance et les métiers administratifs qui postulent en ligne : les dates et les catégories de compétences occupent une colonne étroite à gauche, tout le reste commence à une même tabulation.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Julia Brandt",
+        "target_job_title": "Contrôleuse de gestion senior, coûts usine et produits",
+        "email": "julia.brandt@email.de",
+        "phone": "+49 711 555 0193",
+        "address": "Stuttgart, Germany",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/julia-brandt-controlling"
+          }
+        ]
+      },
+      "summary": "Contrôleuse de gestion avec neuf ans dans l'industrie, du contrôle de gestion usine au calcul des coûts produits pour une activité de transmission de 640 millions d'euros. Je construis les reportings mensuels, budgets et modèles de coûts que les directeurs d'usine utilisent vraiment, et j'ai fait passer deux usines d'Excel à SAP S/4HANA et SAP Analytics Cloud. Je recherche un poste de responsable du contrôle de gestion usine ou division.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Contrôleuse de gestion senior, coûts produits",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2023-07",
+          "end_date": "present",
+          "description": "Calcul des coûts produits et contrôle de gestion de deux usines (1 100 salariés) dans la division boîtes de vitesses et essieux électriques.",
+          "highlights": [
+            "Responsable du coût standard de 2 400 articles dans SAP S/4HANA CO-PC et du calcul annuel des coûts",
+            "Création d'un modèle de chiffrage des offres d'essieux électriques : préparation ramenée de dix à trois jours",
+            "Analyse mensuelle des écarts avec la direction d'usine ; 3,2 millions d'euros d'économies identifiées sur rebuts et retouches en 2024",
+            "Coordination du budget et de trois prévisions par an pour les deux usines avec 14 responsables de centres de coûts",
+            "Mise en place du schéma de calcul make-or-buy utilisé pour tout achat de plus de 250 000 euros"
+          ]
+        },
+        {
+          "id": "exp-1b",
+          "job_title": "Contrôleuse de gestion usine",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2021-04",
+          "end_date": "2023-06",
+          "description": "Contrôle de gestion de l'usine de boîtes de vitesses de Feuerbach : 640 salariés, 95 millions d'euros de coûts.",
+          "highlights": [
+            "Clôture mensuelle et reporting usine pour les centres de coûts, les stocks et les en-cours",
+            "Refonte des clés de répartition avec le directeur d'usine, fin d'un long désaccord sur les coûts logistiques",
+            "Business case d'une nouvelle ligne de trempe (11 millions d'euros), approuvé par la direction en 2022"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Contrôleuse de gestion usine",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2018-01",
+          "end_date": "2021-03",
+          "description": "Seule contrôleuse d'une usine d'usinage de 380 personnes, fournisseur de l'automobile.",
+          "highlights": [
+            "Clôture mensuelle des centres de coûts, valorisation des stocks et des en-cours",
+            "Lancement d'un reporting KPI hebdomadaire (production, TRS, heures sup.), repris par les trois usines du groupe",
+            "Migration SAP S/4HANA en tant qu'utilisatrice clé CO : cas de test et formation de 40 utilisateurs",
+            "Baisse de 1,4 million d'euros des stocks à rotation lente grâce à une revue mensuelle avec achats et logistique"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Contrôleuse de gestion junior",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Reporting et comptabilité analytique au sein du contrôle de gestion groupe.",
+          "highlights": [
+            "Préparation du reporting mensuel groupe pour le directoire et le conseil de surveillance",
+            "Automatisation des rapports de centres de coûts avec Excel et Power Query, deux jours gagnés par mois"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Étudiante en alternance, gestion",
+          "company_name": "Hager Elektrowerke GmbH",
+          "location": "Ludwigsburg",
+          "start_date": "2013-10",
+          "end_date": "2016-08",
+          "description": "Cursus en alternance de trois ans avec des périodes en comptabilité, achats et contrôle de gestion.",
+          "highlights": [
+            "Mémoire de licence sur la méthode ABC au centre logistique, repris pour le budget 2017"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Hochschule Pforzheim",
+          "degree_name": "Master of Arts",
+          "field_of_study": "Contrôle de gestion, finance et comptabilité",
+          "start_date": "2017-10",
+          "end_date": "2019-09",
+          "gpa": "1.6",
+          "description": "En parallèle d'un emploi. Mémoire sur les prévisions glissantes dans les PME industrielles."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "DHBW Stuttgart",
+          "degree_name": "Bachelor of Arts",
+          "field_of_study": "Gestion, industrie",
+          "start_date": "2013-10",
+          "end_date": "2016-09",
+          "gpa": "1.8",
+          "description": "Cursus en alternance avec Hager Elektrowerke. Mémoire sur la méthode ABC en logistique."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Reporting usine dans SAP Analytics Cloud",
+          "role": "Cheffe de projet, contrôle de gestion",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Remplacement de 30 rapports Excel par une story SAC alimentée par S/4HANA pour les deux usines.",
+          "technologies_used": [
+            "SAP Analytics Cloud",
+            "SAP S/4HANA",
+            "SAP BW/4HANA"
+          ],
+          "highlights": [
+            "Effort de reporting mensuel ramené de quatre jours à un"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Contrôle de gestion",
+            "skill_list": [
+              "Coûts produits",
+              "Contrôle de gestion usine",
+              "Budget et prévisions",
+              "Analyse des écarts",
+              "Comptabilité analytique",
+              "Valorisation des stocks"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Systèmes",
+            "skill_list": [
+              "SAP S/4HANA CO-PC",
+              "SAP Analytics Cloud",
+              "Power BI",
+              "Excel et Power Query"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Méthodes",
+            "skill_list": [
+              "Méthode ABC",
+              "Analyse make-or-buy",
+              "Business cases",
+              "Conception de KPI",
+              "Prévisions glissantes"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Normes",
+            "skill_list": [
+              "HGB",
+              "IFRS"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Contrôleuse de gestion certifiée",
+          "issuing_organization": "Controller Akademie",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "c-2",
+          "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+          "issuing_organization": "SAP",
+          "credential_id": "C_TS4CO_2021",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Meilleur mémoire de master en alternance",
+          "awarding_body": "Hochschule Pforzheim",
+          "date_awarded": "2019-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Prévisions glissantes dans le Mittelstand : ce qui marche en atelier",
+          "publisher_or_conference": "Controller Magazin",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "IHK Region Stuttgart",
+          "role": "Examinatrice, examens finaux d'assistant commercial industriel",
+          "cause": "Formation professionnelle",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Rédige et corrige deux fois par an la partie contrôle de gestion des examens.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Allemand",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Anglais",
+          "proficiency": "Courant (C1)"
+        },
+        {
+          "id": "l-3",
+          "language_name": "Français",
+          "proficiency": "Bon niveau (B1)"
+        }
+      ]
+    }
+  }
+}

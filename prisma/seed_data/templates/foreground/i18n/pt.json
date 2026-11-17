@@ -1,0 +1,236 @@
+{
+  "description": "Um currículo de uma coluna para profissionais experientes no Brasil que se candidatam por portais de vagas: seu emprego atual ou mais recente abre a experiência em um painel colorido, e os anteriores vêm depois em blocos mais discretos, para que o recrutador veja primeiro onde você está hoje.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rafael Moreira",
+        "target_job_title": "Coordenador de Planejamento de Demanda",
+        "email": "rafael.moreira@email.com",
+        "phone": "+55 19 99631-4870",
+        "address": "Campinas, SP, Brazil",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rafael-moreira-scm"
+          }
+        ]
+      },
+      "summary": "Analista de supply chain com sete anos em planejamento de demanda e suprimentos para bens de consumo e varejo. Conduzo o ciclo mensal de S&OP de uma indústria de alimentos com 1.200 SKUs, elevei a acurácia da previsão de 61% para 78% e reduzi o estoque de produto acabado em 22 dias sem prejudicar o nível de serviço. Busco agora minha primeira posição de coordenação, liderando uma pequena equipe de planejamento.",
+      "experience": [
+        {
+          "job_title": "Analista de Planejamento de Demanda Sênior",
+          "company_name": "Sabor da Terra Alimentos",
+          "location": "Campinas, SP, Brazil",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Responsável pela previsão estatística e pela revisão de demanda do processo de S&OP de snacks e biscoitos, vendidos no varejo, no atacado e por distribuidores em 18 estados.",
+          "highlights": [
+            "Elevei a acurácia da previsão (1 - WMAPE) de 61% para 78% em dois anos, segmentando SKUs e levando a previsão para o SAP IBP",
+            "Reduzi o estoque de produto acabado de 54 para 32 dias de cobertura, liberando cerca de R$ 38 milhões em capital de giro",
+            "Conduzo a reunião mensal de consenso de demanda com os diretores de vendas, marketing e finanças",
+            "Criei o modelo de uplift promocional usado hoje para planejar toda campanha de trade com as três maiores redes varejistas",
+            "Treino e reviso o trabalho de dois analistas de planejamento e um estagiário",
+            "Implantei uma revisão semanal de demand sensing para os 80 SKUs que respondem por metade da receita, reduzindo em 40% as ordens de produção emergenciais"
+          ]
+        },
+        {
+          "job_title": "Analista de Planejamento de Suprimentos",
+          "company_name": "Varejo Bom Preço",
+          "location": "São Paulo, SP, Brazil",
+          "start_date": "2019-08",
+          "end_date": "2022-02",
+          "description": "Planejamento de reposição para 140 supermercados e dois centros de distribuição, nas categorias de mercearia e limpeza.",
+          "highlights": [
+            "Reduzi a ruptura em mercearia nas lojas de 9,5% para 5,8%, redesenhando as regras de estoque de segurança por cluster de lojas",
+            "Automatizei a sugestão semanal de pedidos de compra em Power BI e Python, economizando 12 horas de analista por semana",
+            "Planejei o abastecimento dos picos de Black Friday e Natal, com nível de serviço acima de 96% nos dois anos",
+            "Negociei calendários de entrega com 35 fornecedores para nivelar o recebimento nos centros de distribuição",
+            "Liderei a revisão de categorias que retirou 600 SKUs de baixo giro do sortimento das lojas menores"
+          ]
+        },
+        {
+          "job_title": "Analista de Logística",
+          "company_name": "TransLog Brasil",
+          "location": "Jundiaí, SP, Brazil",
+          "start_date": "2018-01",
+          "end_date": "2019-07",
+          "description": "Indicadores de transporte e armazenagem de um operador logístico que atende clientes farmacêuticos e de cosméticos.",
+          "highlights": [
+            "Criei o painel diário de KPIs de entrega no prazo, custo de frete por quilo e produtividade de separação",
+            "Apoiei a partida de um novo armazém de 18.000 m² para um cliente de cosméticos",
+            "Reduzi o custo de frete por quilo em 11% consolidando cargas na rota São Paulo-Rio de Janeiro",
+            "Mapeei o processo de recebimento e reduzi a espera dos caminhões na doca de 3 horas para 70 minutos",
+            "Preparei a revisão mensal de serviço com os três maiores clientes"
+          ]
+        },
+        {
+          "job_title": "Estagiário de Engenharia de Produção",
+          "company_name": "Metalúrgica Paulista",
+          "location": "Sorocaba, SP, Brazil",
+          "start_date": "2016-07",
+          "end_date": "2017-12",
+          "description": "Planejamento da produção e projetos lean em uma linha de autopeças.",
+          "highlights": [
+            "Conduzi um projeto SMED que reduziu o setup das prensas de 45 para 18 minutos",
+            "Montei o plano semanal de produção de duas linhas de prensas em Excel, substituindo um quadro em papel",
+            "Treinei 20 operadores em 5S e gestão visual"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Fundação Getulio Vargas (FGV)",
+          "degree_name": "MBA",
+          "field_of_study": "Gestão da Cadeia de Suprimentos",
+          "start_date": "2021-03",
+          "end_date": "2023-02",
+          "gpa": "",
+          "description": "Trabalho final sobre previsão colaborativa entre indústrias de alimentos e redes varejistas."
+        },
+        {
+          "institution_name": "Universidade Estadual de Campinas (Unicamp)",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Engenharia de Produção",
+          "start_date": "2013-02",
+          "end_date": "2017-12",
+          "gpa": "",
+          "description": "Membro da equipe Enactus; projeto final sobre política de estoques para um distribuidor regional, adotado pela empresa após a formatura."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Implantação do planejamento de demanda no SAP IBP",
+          "role": "Key user, planejamento de demanda",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Migração da previsão estatística das planilhas para o SAP IBP em todas as unidades de negócio.",
+          "technologies_used": [
+            "SAP IBP",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Entrada em produção no prazo, com previsão para 1.200 SKUs já no primeiro ciclo"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Planejador que transforma dados em um plano com o qual vendas e operações se comprometem.",
+        "categorized": [
+          {
+            "category_name": "Planejamento",
+            "skill_list": [
+              "S&OP",
+              "Previsão de demanda",
+              "Política de estoques",
+              "Reposição",
+              "Planejamento promocional"
+            ]
+          },
+          {
+            "category_name": "Sistemas e dados",
+            "skill_list": [
+              "SAP IBP",
+              "SAP S/4HANA",
+              "Power BI",
+              "Python (pandas)",
+              "Excel avançado",
+              "SQL"
+            ]
+          },
+          {
+            "category_name": "Métodos",
+            "skill_list": [
+              "Lean",
+              "Six Sigma Green Belt",
+              "Previsão estatística",
+              "Análise ABC/XYZ"
+            ]
+          },
+          {
+            "category_name": "Setores",
+            "skill_list": [
+              "Alimentos e bebidas",
+              "Varejo alimentar",
+              "Serviços logísticos",
+              "Autopeças"
+            ]
+          },
+          {
+            "category_name": "Competências comportamentais",
+            "skill_list": [
+              "Condução de reuniões",
+              "Negociação",
+              "Desenvolvimento de analistas",
+              "Comunicação clara com diretoria"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified in Planning and Inventory Management (CPIM)",
+          "issuing_organization": "ASCM",
+          "credential_id": "CPIM-2024-58213",
+          "credential_url": "",
+          "date_obtained": "2024-06",
+          "expiration_date": "2029-06"
+        },
+        {
+          "name": "Six Sigma Green Belt",
+          "issuing_organization": "Instituto Lean Brasil",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prêmio de Excelência em Supply Chain",
+          "awarding_body": "Sabor da Terra Alimentos",
+          "date_awarded": "2024-12",
+          "description": "Pelo programa de redução de estoques."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Promoções sem ruptura: planejando campanhas de trade com dados do varejo",
+          "publisher_or_conference": "Fórum de Supply Chain Campinas",
+          "publication_date": "2025-05",
+          "url": "",
+          "description": "Palestra sobre o compartilhamento de dados de sell-out com redes varejistas."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Banco de Alimentos de Campinas",
+          "role": "Planejador de logística voluntário",
+          "cause": "Segurança alimentar",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "Planejo as rotas semanais de coleta dos supermercados para as instituições parceiras.",
+          "highlights": [
+            "Aumentei em cerca de 30% os alimentos coletados por rota"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Português",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Inglês",
+          "proficiency": "Avançado"
+        },
+        {
+          "language_name": "Espanhol",
+          "proficiency": "Intermediário"
+        }
+      ]
+    }
+  }
+}

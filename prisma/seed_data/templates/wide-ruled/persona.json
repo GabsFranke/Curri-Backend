@@ -1,0 +1,240 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Keisha Lawson",
+      "target_job_title": "Middle School Science Teacher",
+      "email": "keisha.lawson.edu@email.com",
+      "phone": "(704) 555-0163",
+      "address": "Charlotte, NC",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/keishalawson-edu"
+        }
+      ]
+    },
+    "summary": "National Board Certified science teacher with nine years in grades 6 to 8, the last five teaching 7th and 8th grade science in a Title I middle school. Builds inquiry-based units around the NC Standard Course of Study, uses formative data to group students every week, and runs a PBIS classroom where 150 students a year know the routines by the second week. Raised the share of 8th graders scoring proficient on the NC End-of-Grade Science test from 58% to 74% in three years.",
+    "experience": [
+      {
+        "job_title": "7th and 8th Grade Science Teacher",
+        "company_name": "Eastover Ridge Middle School",
+        "location": "Charlotte, NC",
+        "start_date": "2021-08",
+        "end_date": "present",
+        "description": "Teach five sections of 7th and 8th grade science (about 150 students) in a Title I school where 38% of students are multilingual learners.",
+        "highlights": [
+          "Raised 8th grade EOG Science proficiency from 58% to 74% between 2022 and 2025, the largest gain in the district's East zone",
+          "Co-teach two inclusion sections with an EC teacher, writing IEP-aligned accommodations into every lab",
+          "Redesigned the 7th grade lab sequence around the district's new science curriculum, with student lab notebooks and claim-evidence-reasoning writing in every unit",
+          "Lead the 8th grade science PLC of four teachers: common assessments, data protocols and reteach plans",
+          "Mentor two beginning teachers each year through the district's BT support program",
+          "Serve on the School Improvement Team and present science data to families at quarterly curriculum nights"
+        ]
+      },
+      {
+        "job_title": "6th Grade Science Teacher",
+        "company_name": "Pine Hollow Middle School",
+        "location": "Gastonia, NC",
+        "start_date": "2017-08",
+        "end_date": "2021-06",
+        "description": "Taught 6th grade earth and physical science to four sections a year and coached the school's Science Olympiad team.",
+        "highlights": [
+          "Moved the team to remote and hybrid labs in 2020 with take-home kits for 120 students",
+          "Wrote weekly reteach and enrichment groups from exit-ticket data, closing a 15-point gap between multilingual learners and their peers on unit tests",
+          "Built the grade's first standards-based gradebook, later adopted by the math and ELA teams",
+          "Took the Science Olympiad team to the state tournament twice"
+        ]
+      },
+      {
+        "job_title": "Summer Science Instructor",
+        "company_name": "Discovery Place Science",
+        "location": "Charlotte, NC",
+        "start_date": "2016-06",
+        "end_date": "2017-08",
+        "description": "Taught week-long hands-on science camps for groups of 20 children aged 8 to 12 during two summers.",
+        "highlights": [
+          "Wrote three camp curricula on robotics, forensics and weather that the museum still runs",
+          "Trained and supervised six high school counselors each week"
+        ]
+      },
+      {
+        "job_title": "Student Teacher, Science",
+        "company_name": "Northwood Middle School",
+        "location": "Charlotte, NC",
+        "start_date": "2017-01",
+        "end_date": "2017-05",
+        "description": "Full-time student teaching in 7th grade life science under a National Board Certified cooperating teacher.",
+        "highlights": [
+          "Planned and taught a six-week ecology unit, including a schoolyard biodiversity survey"
+        ]
+      },
+      {
+        "job_title": "After-School Tutor, Math and Science",
+        "company_name": "Watauga County Schools",
+        "location": "Boone, NC",
+        "start_date": "2014-09",
+        "end_date": "2016-05",
+        "description": "Tutored small groups of 6th to 8th graders three afternoons a week while at university.",
+        "highlights": [
+          "Helped 80% of tutored students raise their quarter grades by at least one letter"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "University of North Carolina at Charlotte",
+        "degree_name": "Master of Education",
+        "field_of_study": "Curriculum and Instruction",
+        "start_date": "2019-08",
+        "end_date": "2021-05",
+        "gpa": "GPA 3.9",
+        "description": "Action research on weekly formative grouping in 6th grade science, presented to the district's middle school science leads."
+      },
+      {
+        "institution_name": "Appalachian State University",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Middle Grades Education, Science and Mathematics",
+        "start_date": "2013-08",
+        "end_date": "2017-05",
+        "gpa": "GPA 3.6",
+        "description": "Middle grades licensure program with concentrations in science and mathematics; field placements in three Watauga County middle schools before full-time student teaching."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Schoolyard Watershed Lab",
+        "role": "Lead teacher",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-01",
+        "end_date": "2024-06",
+        "description": "Turned a drainage ditch behind the school into an outdoor lab where every 7th grader tests water quality four times a year.",
+        "technologies_used": [
+          "Vernier probes",
+          "Google Sheets",
+          "iNaturalist"
+        ],
+        "highlights": [
+          "Won a $6,500 grant from a local utility to fund probes and a rain garden"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Inquiry-based science teaching, data-driven instruction and inclusive classroom management for grades 6 to 8.",
+      "categorized": [
+        {
+          "category_name": "Instruction",
+          "skill_list": [
+            "NC Standard Course of Study",
+            "NGSS-aligned inquiry",
+            "Differentiated instruction",
+            "Co-teaching",
+            "Lab safety"
+          ]
+        },
+        {
+          "category_name": "Assessment",
+          "skill_list": [
+            "Formative assessment",
+            "Common assessments",
+            "Standards-based grading",
+            "EOG test preparation"
+          ]
+        },
+        {
+          "category_name": "Classroom",
+          "skill_list": [
+            "PBIS",
+            "Restorative practices",
+            "Supporting multilingual learners",
+            "IEP and 504 accommodations"
+          ]
+        },
+        {
+          "category_name": "Technology",
+          "skill_list": [
+            "Canvas",
+            "PowerSchool",
+            "Google Classroom",
+            "Gizmos",
+            "Nearpod"
+          ]
+        },
+        {
+          "category_name": "Professional Learning",
+          "skill_list": [
+            "PLC facilitation",
+            "Beginning teacher mentoring",
+            "Data protocols",
+            "Curriculum writing"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "North Carolina Professional Educator's License, Science (6-9)",
+        "issuing_organization": "NC Department of Public Instruction",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2017-07",
+        "expiration_date": "2027-06"
+      },
+      {
+        "name": "National Board Certification, Early Adolescence Science",
+        "issuing_organization": "National Board for Professional Teaching Standards",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2022-12",
+        "expiration_date": "2027-12"
+      },
+      {
+        "name": "Academically and Intellectually Gifted (AIG) Add-on",
+        "issuing_organization": "NC Department of Public Instruction",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2020-06",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Teacher of the Year",
+        "awarding_body": "Eastover Ridge Middle School",
+        "date_awarded": "2024-05",
+        "description": "Chosen by colleagues for the watershed lab and the 8th grade science results."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Four Visits to the Ditch: Year-Round Water Testing in 7th Grade",
+        "publisher_or_conference": "NC Science Teachers Association Annual Conference",
+        "publication_date": "2024-11",
+        "url": "",
+        "description": "Session on running a schoolyard water quality study with middle schoolers."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Discovery Place Science",
+        "role": "Summer Camp Volunteer",
+        "cause": "Science education",
+        "start_date": "2019-06",
+        "end_date": "present",
+        "description": "Help run hands-on summer science camps for children aged 8 to 12.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Spanish",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "aisha-bello"
+}

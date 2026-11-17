@@ -1,0 +1,204 @@
+{
+  "description": "Für Policy-Referentinnen und Analysten im öffentlichen Dienst Neuseelands und alle, deren Laufbahn Stufe für Stufe steigt. Deine Berufserfahrung beginnt mit einer kurzen Treppe deiner Positionen, von der ältesten zur neuesten, damit das Auswahlgremium deinen Aufstieg auf einen Blick sieht, danach folgt eine klare Spalte mit den Details. Ohne Foto.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tessa Rāwiri",
+        "target_job_title": "Leitende Policy-Referentin",
+        "email": "tessa.rawiri@email.com",
+        "phone": "+64 21 555 0147",
+        "address": "Wellington, New Zealand",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/tessa-rawiri"
+          }
+        ]
+      },
+      "summary": "Policy-Referentin mit zehn Jahren in zentraler und kommunaler Verwaltung, vom Traineeprogramm bis zur leitenden Referentin. Verantwortet Wohnungs- und Infrastrukturpolitik von den ersten Optionen bis zur Kabinettsvorlage, brieft Ministerinnen und Minister und arbeitet mit iwi, Kommunen und Wirtschaft zusammen. Bekannt für klare Beratung, fundierte Gesetzesfolgenabschätzungen und die ruhige Führung kleiner ressortübergreifender Teams.",
+      "experience": [
+        {
+          "job_title": "Leitende Policy-Referentin",
+          "company_name": "Ministry of Regional Development",
+          "location": "Wellington",
+          "start_date": "2023-03",
+          "end_date": "present",
+          "description": "Leitet das Arbeitsprogramm zu Wohnungsangebot und Infrastrukturfinanzierung mit einem Team aus vier Referenten.",
+          "highlights": [
+            "Leitete Konzeption und Kabinettsvorlage für einen regionalen Infrastrukturfonds über 1,2 Mrd. $, 2024 vom Kabinett beschlossen",
+            "Verfasste die Gesetzesfolgenabschätzung zum Finanzierungsgesetz, vom unabhängigen Gremium als qualitätsgerecht bewertet",
+            "Brieft den Minister und den Staatsminister alle zwei Wochen und begleitet sie im Parlamentsausschuss",
+            "Coacht zwei Senior-Referenten, die erstmals eigene Projekte leiten"
+          ]
+        },
+        {
+          "job_title": "Senior Policy-Referentin",
+          "company_name": "Ministry of Regional Development",
+          "location": "Wellington",
+          "start_date": "2020-07",
+          "end_date": "2023-02",
+          "description": "Beriet zu regionaler Wohnungs- und Verkehrspolitik und zur Antwort der Regierung auf kommunale Wachstumspläne.",
+          "highlights": [
+            "Steuerte die Beteiligung von 14 Kommunen und 9 iwi an einem neuen Rahmen für Wohnungswachstum und fasste 230 Stellungnahmen zur Entscheidung zusammen",
+            "Baute das Kosten-Nutzen-Modell für drei Finanzierungsoptionen, später von zwei Behörden übernommen",
+            "Vier Monate kommissarische Teamleitung während der Abwesenheit der Teamleiterin"
+          ]
+        },
+        {
+          "job_title": "Policy-Referentin",
+          "company_name": "Harbourview City Council",
+          "location": "Wellington",
+          "start_date": "2017-02",
+          "end_date": "2020-06",
+          "description": "Politik- und Satzungsarbeit für den städtischen Ausschuss für Wohnen, Abgaben und Stadtentwicklung.",
+          "highlights": [
+            "Entwarf die Stellungnahme der Stadt zur nationalen Stadtentwicklungspolitik, unverändert vom Stadtrat beschlossen",
+            "Überarbeitete die Satzung zum Anwohnerparken und senkte die Beschwerden im ersten Jahr um ein Drittel"
+          ]
+        },
+        {
+          "job_title": "Policy-Referentin im Traineeprogramm",
+          "company_name": "Department of Community Services",
+          "location": "Wellington",
+          "start_date": "2015-02",
+          "end_date": "2017-01",
+          "description": "Zweijähriges Traineeprogramm in den Teams für Sozialleistungen und gemeinnütziges Wohnen.",
+          "highlights": [
+            "Bereitete Ministerkorrespondenz und Antworten nach dem Official Information Act fristgerecht vor",
+            "Analysierte Wartelistendaten im gemeinnützigen Wohnen als Grundlage für einen Haushaltsantrag 2016"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Victoria University of Wellington",
+          "degree_name": "Master of Public Policy",
+          "field_of_study": "Public Policy",
+          "start_date": "2018-02",
+          "end_date": "2020-11",
+          "gpa": "",
+          "description": "Berufsbegleitend in Teilzeit. Forschungsprojekt zu Finanzierungsmodellen für regionale Infrastruktur."
+        },
+        {
+          "institution_name": "University of Otago",
+          "degree_name": "Bachelor of Arts mit Honours",
+          "field_of_study": "Volkswirtschaft und Māori-Studien",
+          "start_date": "2011-02",
+          "end_date": "2014-11",
+          "gpa": "First Class Honours",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Regionales Wohnungsdaten-Dashboard",
+          "role": "Projektleitung",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-03",
+          "end_date": "2022-09",
+          "description": "Führte kommunale Daten zu Baugenehmigungen, Mieten und Bevölkerung in einem Dashboard zusammen, das Ministerbüros und drei Behörden nutzen.",
+          "technologies_used": [
+            "R",
+            "Power BI",
+            "Stats NZ IDI"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Stark in Politikgestaltung und Kabinettsverfahren, mit den Datenkenntnissen, um Optionen zu prüfen, und den Beziehungen, um sie umzusetzen.",
+        "categorized": [
+          {
+            "category_name": "Politik und Beratung",
+            "skill_list": [
+              "Politikanalyse",
+              "Kabinettsvorlagen",
+              "Gesetzesfolgenabschätzungen",
+              "Ministerbriefings",
+              "Unterstützung von Ausschüssen",
+              "Gesetzgebung"
+            ]
+          },
+          {
+            "category_name": "Beteiligung",
+            "skill_list": [
+              "Zusammenarbeit mit iwi und hapū",
+              "Grundsätze des Vertrags von Waitangi",
+              "Kommunale Abstimmung",
+              "Öffentliche Konsultation",
+              "Workshops mit Stakeholdern"
+            ]
+          },
+          {
+            "category_name": "Daten und Tools",
+            "skill_list": [
+              "Excel",
+              "R",
+              "Power BI",
+              "Stats NZ IDI",
+              "Kosten-Nutzen-Analyse"
+            ]
+          },
+          {
+            "category_name": "Soft Skills",
+            "skill_list": [
+              "Klares Schreiben",
+              "Coaching",
+              "Moderation",
+              "Urteilskraft unter Zeitdruck"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Zertifikat Regulierungspraxis im öffentlichen Sektor",
+          "issuing_organization": "Government Regulatory Practice Initiative",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Policy-Team des Jahres",
+          "awarding_body": "Ministry of Regional Development",
+          "date_awarded": "2024-12",
+          "description": "Für das Arbeitsprogramm des Infrastrukturfonds."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Wachstum bezahlen: Finanzierungsoptionen für regionale Infrastruktur",
+          "publisher_or_conference": "Policy Quarterly",
+          "publication_date": "2021-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Citizens Advice Bureau",
+          "role": "Ehrenamtliche Beraterin",
+          "cause": "Bürgerberatung",
+          "start_date": "2019-03",
+          "end_date": "present",
+          "description": "Berät einmal pro Woche abends zu Mietrecht, Sozialleistungen und Verbraucherfragen.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Te reo Māori (Māori)",
+          "proficiency": "Mittelstufe"
+        }
+      ]
+    }
+  }
+}

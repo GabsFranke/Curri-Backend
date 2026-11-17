@@ -1,0 +1,236 @@
+{
+  "description": "Un CV sur une colonne pour les professionnels expérimentés au Brésil qui postulent via les sites d'emploi : votre poste actuel ou le plus récent ouvre l'expérience dans un encadré teinté, et les postes précédents suivent plus sobrement, pour que le recruteur voie d'abord où vous en êtes aujourd'hui.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rafael Moreira",
+        "target_job_title": "Coordinateur Planification de la Demande",
+        "email": "rafael.moreira@email.com",
+        "phone": "+55 19 99631-4870",
+        "address": "Campinas, SP, Brazil",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rafael-moreira-scm"
+          }
+        ]
+      },
+      "summary": "Analyste supply chain avec sept ans d'expérience en planification de la demande et des approvisionnements dans les biens de consommation et la distribution. Je pilote le cycle S&OP mensuel d'un industriel agroalimentaire de 1 200 références, j'ai porté la fiabilité des prévisions de 61 % à 78 % et réduit le stock de produits finis de 22 jours sans dégrader le taux de service. Je vise un premier poste de coordination, à la tête d'une petite équipe de planification.",
+      "experience": [
+        {
+          "job_title": "Analyste Senior Planification de la Demande",
+          "company_name": "Sabor da Terra Alimentos",
+          "location": "Campinas, SP, Brazil",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Responsable de la prévision statistique et de la revue de la demande du processus S&OP pour les snacks et biscuits, vendus en grande distribution, en gros et via des distributeurs dans 18 États.",
+          "highlights": [
+            "Fiabilité des prévisions (1 - WMAPE) portée de 61 % à 78 % en deux ans par la segmentation des références et le passage à SAP IBP",
+            "Stock de produits finis réduit de 54 à 32 jours de couverture, libérant environ R$ 38 millions de besoin en fonds de roulement",
+            "Animation de la réunion mensuelle de consensus de la demande avec les directeurs commerciaux, marketing et financiers",
+            "Conception du modèle d'uplift promotionnel utilisé pour chaque campagne trade avec les trois premières enseignes",
+            "Formation et relecture du travail de deux analystes planification et d'un stagiaire",
+            "Mise en place d'une revue hebdomadaire de demand sensing sur les 80 références qui font la moitié du chiffre d'affaires, avec 40 % d'ordres de fabrication urgents en moins"
+          ]
+        },
+        {
+          "job_title": "Analyste Planification des Approvisionnements",
+          "company_name": "Varejo Bom Preço",
+          "location": "São Paulo, SP, Brazil",
+          "start_date": "2019-08",
+          "end_date": "2022-02",
+          "description": "Planification du réapprovisionnement de 140 supermarchés et deux entrepôts, en épicerie et droguerie.",
+          "highlights": [
+            "Ruptures en magasin en épicerie ramenées de 9,5 % à 5,8 % en revoyant les stocks de sécurité par groupe de magasins",
+            "Automatisation de la proposition hebdomadaire de commandes sous Power BI et Python, soit 12 heures d'analyste gagnées par semaine",
+            "Planification des pics du Black Friday et de Noël, avec un taux de service supérieur à 96 % les deux années",
+            "Négociation des calendriers de livraison avec 35 fournisseurs pour lisser les réceptions en entrepôt",
+            "Pilotage de la revue de catégories qui a retiré 600 références à faible rotation des petits magasins"
+          ]
+        },
+        {
+          "job_title": "Analyste Logistique",
+          "company_name": "TransLog Brasil",
+          "location": "Jundiaí, SP, Brazil",
+          "start_date": "2018-01",
+          "end_date": "2019-07",
+          "description": "Indicateurs transport et entrepôt d'un prestataire logistique au service de clients pharmaceutiques et cosmétiques.",
+          "highlights": [
+            "Création du tableau de bord quotidien : livraisons à l'heure, coût de transport au kilo, productivité de préparation",
+            "Appui au démarrage d'un nouvel entrepôt de 18 000 m² pour un client cosmétique",
+            "Coût de transport au kilo réduit de 11 % en regroupant les chargements sur l'axe São Paulo-Rio de Janeiro",
+            "Cartographie de la réception et attente des camions à quai ramenée de 3 heures à 70 minutes",
+            "Préparation de la revue mensuelle de service avec les trois principaux clients"
+          ]
+        },
+        {
+          "job_title": "Stagiaire Génie Industriel",
+          "company_name": "Metalúrgica Paulista",
+          "location": "Sorocaba, SP, Brazil",
+          "start_date": "2016-07",
+          "end_date": "2017-12",
+          "description": "Planification de la production et projets lean sur une ligne de pièces automobiles.",
+          "highlights": [
+            "Projet SMED qui a réduit le changement d'outil des presses de 45 à 18 minutes",
+            "Plan de production hebdomadaire de deux lignes de presses sous Excel, à la place d'un tableau papier",
+            "Formation de 20 opérateurs aux 5S et au management visuel"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Fundação Getulio Vargas (FGV)",
+          "degree_name": "MBA",
+          "field_of_study": "Management de la Supply Chain",
+          "start_date": "2021-03",
+          "end_date": "2023-02",
+          "gpa": "",
+          "description": "Mémoire sur la prévision collaborative entre industriels agroalimentaires et enseignes de distribution."
+        },
+        {
+          "institution_name": "Universidade Estadual de Campinas (Unicamp)",
+          "degree_name": "Licence",
+          "field_of_study": "Génie Industriel",
+          "start_date": "2013-02",
+          "end_date": "2017-12",
+          "gpa": "",
+          "description": "Membre de l'équipe Enactus ; projet de fin d'études sur la politique de stock d'un distributeur régional, adoptée par l'entreprise après le diplôme."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Déploiement de la planification de la demande sous SAP IBP",
+          "role": "Utilisateur clé, planification de la demande",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Passage de la prévision statistique des tableurs à SAP IBP pour toutes les unités.",
+          "technologies_used": [
+            "SAP IBP",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Mise en service dans les délais, avec des prévisions pour 1 200 références dès le premier cycle"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Planificateur qui transforme les données en un plan auquel ventes et opérations adhèrent.",
+        "categorized": [
+          {
+            "category_name": "Planification",
+            "skill_list": [
+              "S&OP",
+              "Prévision de la demande",
+              "Politique de stock",
+              "Réapprovisionnement",
+              "Planification promotionnelle"
+            ]
+          },
+          {
+            "category_name": "Systèmes et données",
+            "skill_list": [
+              "SAP IBP",
+              "SAP S/4HANA",
+              "Power BI",
+              "Python (pandas)",
+              "Excel avancé",
+              "SQL"
+            ]
+          },
+          {
+            "category_name": "Méthodes",
+            "skill_list": [
+              "Lean",
+              "Six Sigma Green Belt",
+              "Prévision statistique",
+              "Analyse ABC/XYZ"
+            ]
+          },
+          {
+            "category_name": "Secteurs",
+            "skill_list": [
+              "Agroalimentaire",
+              "Grande distribution",
+              "Prestations logistiques",
+              "Pièces automobiles"
+            ]
+          },
+          {
+            "category_name": "Savoir-être",
+            "skill_list": [
+              "Animation de réunions",
+              "Négociation",
+              "Accompagnement d'analystes",
+              "Reporting clair à la direction"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified in Planning and Inventory Management (CPIM)",
+          "issuing_organization": "ASCM",
+          "credential_id": "CPIM-2024-58213",
+          "credential_url": "",
+          "date_obtained": "2024-06",
+          "expiration_date": "2029-06"
+        },
+        {
+          "name": "Six Sigma Green Belt",
+          "issuing_organization": "Instituto Lean Brasil",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prix d'excellence Supply Chain",
+          "awarding_body": "Sabor da Terra Alimentos",
+          "date_awarded": "2024-12",
+          "description": "Pour le programme de réduction des stocks."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Des promotions sans rupture : planifier les campagnes trade avec les données des enseignes",
+          "publisher_or_conference": "Fórum de Supply Chain Campinas",
+          "publication_date": "2025-05",
+          "url": "",
+          "description": "Intervention sur le partage des données de sell-out avec les enseignes."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Banco de Alimentos de Campinas",
+          "role": "Planificateur logistique bénévole",
+          "cause": "Sécurité alimentaire",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "Je planifie les tournées hebdomadaires de collecte des supermarchés vers les associations partenaires.",
+          "highlights": [
+            "Hausse d'environ 30 % des denrées collectées par tournée"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portugais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Anglais",
+          "proficiency": "Avancé"
+        },
+        {
+          "language_name": "Espagnol",
+          "proficiency": "Intermédiaire"
+        }
+      ]
+    }
+  }
+}

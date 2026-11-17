@@ -1,0 +1,12 @@
+{
+  "name": "Wide Ruled",
+  "description": "An ATS-safe, one-column resume for K-12 teachers in the US, laid out like a sheet of notebook paper: a red double margin line runs down every page, section titles sit in red on blue ruled lines, and your licenses come right after your summary.",
+  "styleIds": [
+    "ats",
+    "classic",
+    "simple",
+    "professional",
+    "lines",
+    "clean"
+  ]
+}

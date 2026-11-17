@@ -1,0 +1,13 @@
+<section class="cv-section">
+  <h2 class="sec-title"><svg class="air-bar" aria-hidden="true"><rect class="air-fill" width="100%" height="100%"></rect></svg><span class="sec-name">{{section_metadata.education.title}}</span></h2>
+  {{#each education as |edu|}}
+  <div class="entry education-item">
+    <div class="entry-head">
+      <h3 class="entry-title">{{#if edu.degree_name}}<span class="degree">{{edu.degree_name}}</span>{{/if}}{{#if edu.field_of_study}}<span class="field">{{edu.field_of_study}}</span>{{/if}}</h3>
+      <p class="when">{{#if edu.start_date}}<span class="from">{{formatDate edu.start_date}}</span>{{/if}}{{#if edu.end_date}}<span class="until">{{formatDate edu.end_date}}</span>{{/if}}</p>
+    </div>
+    {{#if (or edu.institution_name edu.gpa)}}<p class="entry-sub">{{#if edu.institution_name}}<span class="org">{{edu.institution_name}}</span>{{/if}}{{#if edu.gpa}}<span class="place">{{edu.gpa}}</span>{{/if}}</p>{{/if}}
+    {{#if edu.description}}<p class="entry-text">{{edu.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

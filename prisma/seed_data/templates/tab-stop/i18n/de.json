@@ -1,0 +1,249 @@
+{
+  "description": "Ein schlichter, ATS-sicherer Lebenslauf im deutschen tabellarischen Stil, für Controlling, Finanzen und andere kaufmännische Berufe mit Online-Bewerbung: Daten und Skill-Kategorien stehen in einer schmalen linken Spalte, alles andere beginnt an einem Tabstopp daneben.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Julia Brandt",
+        "target_job_title": "Senior Controllerin, Werks- und Produktkalkulation",
+        "email": "julia.brandt@email.de",
+        "phone": "+49 711 555 0193",
+        "address": "Stuttgart, Germany",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/julia-brandt-controlling"
+          }
+        ]
+      },
+      "summary": "Controllerin mit neun Jahren Erfahrung in der Industrie, vom Werkscontrolling bis zur Produktkalkulation für einen Antriebstechnik-Bereich mit 640 Mio. Euro Umsatz. Ich baue Monatsberichte, Budgets und Kostenmodelle, mit denen Werkleiter wirklich arbeiten, und habe zwei Werke von Excel auf SAP S/4HANA und SAP Analytics Cloud umgestellt. Ich suche eine leitende Rolle im Werks- oder Bereichscontrolling.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Senior Controllerin, Produktkalkulation",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2023-07",
+          "end_date": "present",
+          "description": "Produktkalkulation und Werkscontrolling für zwei Werke (1.100 Beschäftigte) im Bereich Getriebe und E-Achsen.",
+          "highlights": [
+            "Verantwortung für die Standardkalkulation von 2.400 Materialien in SAP S/4HANA CO-PC und den jährlichen Kalkulationslauf",
+            "Kalkulationsmodell für E-Achsen-Angebote aufgebaut; Angebotserstellung von zehn auf drei Tage verkürzt",
+            "Monatliche Abweichungsanalyse mit der Werkleitung geführt; 2024 Einsparungen von 3,2 Mio. Euro bei Ausschuss und Nacharbeit gefunden",
+            "Koordination von Budget und drei Forecasts pro Jahr für beide Werke mit 14 Kostenstellenverantwortlichen",
+            "Make-or-Buy-Kalkulationsschema eingeführt, heute Standard für jede Vergabe über 250.000 Euro"
+          ]
+        },
+        {
+          "id": "exp-1b",
+          "job_title": "Werkscontrollerin",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2021-04",
+          "end_date": "2023-06",
+          "description": "Werkscontrolling für das Getriebewerk Feuerbach mit 640 Beschäftigten und 95 Mio. Euro Kostenbasis.",
+          "highlights": [
+            "Monatsabschluss und Werksbericht für Kostenstellen, Bestände und Ware in Arbeit verantwortet",
+            "Umlageschlüssel mit dem Werkleiter neu aufgebaut und einen langen Streit um Logistikkosten beendet",
+            "Business Case für eine neue Härterei-Linie (11 Mio. Euro) erstellt, 2022 vom Vorstand genehmigt"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Werkscontrollerin",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2018-01",
+          "end_date": "2021-03",
+          "description": "Einzige Controllerin eines Zerspanungswerks mit 380 Beschäftigten für die Automobilindustrie.",
+          "highlights": [
+            "Monatsabschluss für Kostenstellen, Bestandsbewertung und Ware in Arbeit",
+            "Wöchentlichen KPI-Bericht zu Ausbringung, OEE und Überstunden eingeführt, von allen drei Werken übernommen",
+            "SAP-S/4HANA-Migration als Key User CO begleitet, Testfälle geschrieben und 40 Anwender geschult",
+            "Langsamdreher-Bestände durch monatliche Reviews mit Einkauf und Logistik um 1,4 Mio. Euro gesenkt"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Junior Controllerin",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Reporting und Kostenstellenrechnung im Konzerncontrolling.",
+          "highlights": [
+            "Monatlichen Konzernbericht für Vorstand und Aufsichtsrat erstellt",
+            "Kostenstellenberichte mit Excel und Power Query automatisiert, zwei Tage Aufwand pro Monat gespart"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Duale Studentin, BWL",
+          "company_name": "Hager Elektrowerke GmbH",
+          "location": "Ludwigsburg",
+          "start_date": "2013-10",
+          "end_date": "2016-08",
+          "description": "Dreijähriges duales Studium mit Praxisphasen in Rechnungswesen, Einkauf und Controlling.",
+          "highlights": [
+            "Bachelorarbeit zur Prozesskostenrechnung im Logistikzentrum, ins Budget 2017 übernommen"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Hochschule Pforzheim",
+          "degree_name": "Master of Arts",
+          "field_of_study": "Controlling, Finanzen und Rechnungswesen",
+          "start_date": "2017-10",
+          "end_date": "2019-09",
+          "gpa": "1.6",
+          "description": "Berufsbegleitend. Masterarbeit zu rollierenden Forecasts im Mittelstand."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "DHBW Stuttgart",
+          "degree_name": "Bachelor of Arts",
+          "field_of_study": "BWL, Industrie",
+          "start_date": "2013-10",
+          "end_date": "2016-09",
+          "gpa": "1.8",
+          "description": "Duales Studium mit Hager Elektrowerke. Abschlussarbeit zur Prozesskostenrechnung in der Logistik."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Werksreporting in SAP Analytics Cloud",
+          "role": "Projektleitung Controlling",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "30 Excel-Werksberichte durch eine SAC-Story mit Daten aus S/4HANA für beide Werke ersetzt.",
+          "technologies_used": [
+            "SAP Analytics Cloud",
+            "SAP S/4HANA",
+            "SAP BW/4HANA"
+          ],
+          "highlights": [
+            "Monatlichen Reporting-Aufwand von vier Tagen auf einen gesenkt"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Controlling",
+            "skill_list": [
+              "Produktkalkulation",
+              "Werkscontrolling",
+              "Budgetierung und Forecasting",
+              "Abweichungsanalyse",
+              "Kostenstellenrechnung",
+              "Bestandsbewertung"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Systeme",
+            "skill_list": [
+              "SAP S/4HANA CO-PC",
+              "SAP Analytics Cloud",
+              "Power BI",
+              "Excel und Power Query"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Methoden",
+            "skill_list": [
+              "Prozesskostenrechnung",
+              "Make-or-Buy-Analyse",
+              "Business Cases",
+              "KPI-Design",
+              "Rollierende Forecasts"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Standards",
+            "skill_list": [
+              "HGB",
+              "IFRS"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Zertifizierte Controllerin",
+          "issuing_organization": "Controller Akademie",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "c-2",
+          "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+          "issuing_organization": "SAP",
+          "credential_id": "C_TS4CO_2021",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Beste berufsbegleitende Masterarbeit",
+          "awarding_body": "Hochschule Pforzheim",
+          "date_awarded": "2019-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Rollierende Forecasts im Mittelstand: was in der Fertigung funktioniert",
+          "publisher_or_conference": "Controller Magazin",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "IHK Region Stuttgart",
+          "role": "Prüferin, Abschlussprüfung Industriekaufleute",
+          "cause": "Berufsausbildung",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Erstellt und bewertet zweimal jährlich den Controlling-Teil der Abschlussprüfung.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Deutsch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Englisch",
+          "proficiency": "Verhandlungssicher (C1)"
+        },
+        {
+          "id": "l-3",
+          "language_name": "Französisch",
+          "proficiency": "Gute Kenntnisse (B1)"
+        }
+      ]
+    }
+  }
+}

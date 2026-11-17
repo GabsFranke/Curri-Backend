@@ -1,0 +1,64 @@
+/* The ladder: every role as a step, oldest bottom left, newest top right */
+.ladder {
+  list-style: none;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: var(--layout-ladder-step-gap);
+  margin-bottom: var(--layout-ladder-below-ladder);
+  break-inside: avoid;
+}
+
+.ladder:has(> .step:only-child) {
+  display: none;
+}
+
+.step {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tread {
+  padding: 0 var(--layout-ladder-tread-padding) 4px 0;
+  line-height: var(--typography-line-height-steps);
+}
+
+.step-date {
+  font-size: var(--typography-font-size-step-meta);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-accent);
+  margin-bottom: 1px;
+}
+
+.step-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-step-title);
+  font-weight: var(--typography-font-weight-headings);
+  color: var(--colors-text-headings);
+}
+
+.step-org {
+  font-size: var(--typography-font-size-step-meta);
+  color: var(--colors-text-subtle);
+  margin-top: 1px;
+}
+
+.riser {
+  height: calc(var(--layout-ladder-step-base) + 7 * var(--layout-ladder-step-rise));
+  background: var(--colors-theme-step-high);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.step:nth-last-child(1) .riser { height: var(--layout-ladder-step-base); background: var(--colors-theme-step-lowest); }
+.step:nth-last-child(2) .riser { height: calc(var(--layout-ladder-step-base) + var(--layout-ladder-step-rise)); background: var(--colors-theme-step-low); }
+.step:nth-last-child(3) .riser { height: calc(var(--layout-ladder-step-base) + 2 * var(--layout-ladder-step-rise)); background: var(--colors-theme-step-middle); }
+.step:nth-last-child(4) .riser { height: calc(var(--layout-ladder-step-base) + 3 * var(--layout-ladder-step-rise)); background: var(--colors-theme-step-high); }
+.step:nth-last-child(5) .riser { height: calc(var(--layout-ladder-step-base) + 4 * var(--layout-ladder-step-rise)); }
+.step:nth-last-child(6) .riser { height: calc(var(--layout-ladder-step-base) + 5 * var(--layout-ladder-step-rise)); }
+.step:nth-last-child(7) .riser { height: calc(var(--layout-ladder-step-base) + 6 * var(--layout-ladder-step-rise)); }
+
+/* The newest step is always the darkest */
+.step:first-child .riser { background: var(--colors-theme-step-top); }

@@ -1,0 +1,331 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, li) {
+  margin: 0;
+  padding: 0;
+}
+
+/* The sheet: a red double margin rule down the whole page, like US notebook paper.
+   Page margins are 0 so the rule reaches the page edges; the sheet's padding is the margin, repeated on every page.
+   On screen it is painted on the container, in the PDF on the page itself. Solid stops only, for PDF readers. */
+.wide-ruled {
+  --rule-a: var(--layout-sheet-margin-rule-position);
+  --rule-b: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width));
+  --rule-c: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width) + var(--layout-sheet-margin-rule-gap));
+  --rule-d: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width) * 2 + var(--layout-sheet-margin-rule-gap));
+  background-color: var(--colors-background-page);
+  background-image: linear-gradient(to right,
+    var(--colors-background-page) var(--rule-a),
+    var(--colors-theme-margin-rule) var(--rule-a), var(--colors-theme-margin-rule) var(--rule-b),
+    var(--colors-background-page) var(--rule-b), var(--colors-background-page) var(--rule-c),
+    var(--colors-theme-margin-rule) var(--rule-c), var(--colors-theme-margin-rule) var(--rule-d),
+    var(--colors-background-page) var(--rule-d));
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+  text-align: left;
+}
+
+html:has(body > .cv-container.wide-ruled) {
+  --rule-a: var(--layout-sheet-margin-rule-position);
+  --rule-b: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width));
+  --rule-c: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width) + var(--layout-sheet-margin-rule-gap));
+  --rule-d: calc(var(--layout-sheet-margin-rule-position) + var(--layout-sheet-margin-rule-width) * 2 + var(--layout-sheet-margin-rule-gap));
+  background-color: var(--colors-background-page);
+  background-image: linear-gradient(to right,
+    var(--colors-background-page) var(--rule-a),
+    var(--colors-theme-margin-rule) var(--rule-a), var(--colors-theme-margin-rule) var(--rule-b),
+    var(--colors-background-page) var(--rule-b), var(--colors-background-page) var(--rule-c),
+    var(--colors-theme-margin-rule) var(--rule-c), var(--colors-theme-margin-rule) var(--rule-d),
+    var(--colors-background-page) var(--rule-d));
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+html:has(body > .cv-container.wide-ruled) .cv-container {
+  background: none;
+}
+
+.wide-ruled .sheet {
+  padding: var(--layout-sheet-padding-top) var(--layout-sheet-padding-right) var(--layout-sheet-padding-bottom) var(--layout-sheet-padding-left);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.wide-ruled a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Masthead: written above the first, heavier ruled line */
+.masthead {
+  position: relative;
+  padding-bottom: var(--layout-spacing-below-header);
+}
+
+.masthead::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--layout-sheet-padding-left));
+  right: calc(-1 * var(--layout-sheet-padding-right));
+  bottom: 0;
+  height: var(--layout-spacing-header-rule-gap);
+  border-top: var(--layout-borders-header-rule) solid var(--colors-theme-ruled-line);
+  border-bottom: var(--layout-borders-header-rule) solid var(--colors-theme-ruled-line);
+  pointer-events: none;
+}
+
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+
+.role {
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-section-titles);
+  margin-bottom: var(--layout-spacing-below-role);
+}
+
+.contact-line {
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.contact-line + .contact-line {
+  margin-top: var(--layout-spacing-contact-gap);
+}
+
+.contact-item {
+  display: inline-block;
+}
+
+.contact-item:not(:last-child)::after {
+  content: "  |  ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.link-key::after {
+  content: " ";
+  white-space: pre;
+}
+
+/* Sections: the title is written in red pen on a blue ruled line that crosses the margin */
+.cv-section {
+  margin-top: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  position: relative;
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-section-titles);
+  padding-bottom: var(--layout-padding-section-title-bottom);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+.section-title::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--layout-sheet-padding-left));
+  right: calc(-1 * var(--layout-sheet-padding-right));
+  bottom: 0;
+  border-bottom: var(--layout-borders-title-rule) solid var(--colors-theme-ruled-line);
+  pointer-events: none;
+}
+
+/* Items */
+.item + .item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.item > .item-head {
+  padding-bottom: var(--layout-padding-item-head-bottom);
+  border-bottom: var(--layout-borders-item-rule) solid var(--colors-theme-faint-line);
+}
+
+.item-head > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+}
+
+.item-title .part + .part::before {
+  content: ", ";
+}
+
+.dates {
+  flex: 0 0 auto;
+  font-size: var(--typography-font-size-item-meta);
+  font-weight: var(--typography-font-weight-emphasis);
+  font-variant-numeric: tabular-nums;
+  color: var(--colors-text-subtle);
+  white-space: nowrap;
+}
+
+.date + .date::before {
+  content: " – ";
+  white-space: pre;
+}
+
+.item-meta {
+  margin-top: var(--layout-margins-below-item-title);
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+
+.item-meta .org {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.item-meta > * + *::before {
+  content: ", ";
+}
+
+.item-description,
+.highlights,
+.tech-line {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.item-description p + p,
+.summary-text p + p,
+.light-description p + p {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+
+.highlights {
+  list-style: none;
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+
+.highlights li {
+  position: relative;
+}
+
+.highlights li + li {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+
+/* A short blue pen dash as the bullet, drawn in CSS so no glyph reaches the parser */
+.highlights li::before {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--layout-padding-highlights-list-left) + 2px);
+  top: 0.7em;
+  width: 7px;
+  border-top: 1.5px solid var(--colors-theme-bullet);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.tech-line {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+
+.tech + .tech::before {
+  content: ", ";
+}
+
+/* Light items: one line each */
+.light-item + .light-item {
+  margin-top: var(--layout-margins-between-light-items);
+}
+
+.light-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.light-part::before {
+  content: ", ";
+}
+
+.light-part {
+  color: var(--colors-text-subtle);
+}
+
+.light-link,
+.light-description {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+  margin-top: var(--layout-margins-below-item-title);
+}
+
+/* Skills */
+.skills-summary {
+  margin-bottom: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.category-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.category-name::after {
+  content: ": ";
+  white-space: pre;
+}
+
+.skill + .skill::before {
+  content: ", ";
+}
+
+/* Languages */
+.language-item {
+  display: inline-block;
+}
+
+.language-item:not(:last-child)::after {
+  content: "  |  ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.language-name + .proficiency::before {
+  content: " (";
+}
+
+.language-name + .proficiency::after {
+  content: ")";
+}

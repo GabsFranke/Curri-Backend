@@ -1,0 +1,22 @@
+/* The idea: the latest job leads. The first job of the list is set as a
+   tinted feature panel; every earlier job follows as a quieter entry. */
+.experience-section > .experience-item:first-of-type {
+  background: var(--colors-theme-feature-tint);
+  border-left: var(--layout-border-feature-edge-width) solid var(--colors-theme-feature-edge);
+  padding: var(--layout-padding-feature-vertical) var(--layout-padding-feature-horizontal);
+  margin-bottom: var(--layout-margins-below-feature);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.experience-section > .experience-item:first-of-type .item-title {
+  font-size: var(--typography-font-size-feature-title);
+}
+
+.experience-section > .experience-item:first-of-type .item-meta .org {
+  color: var(--colors-text-accent);
+}
+
+.experience-section > .experience-item:not(:first-of-type) {
+  font-size: var(--typography-font-size-earlier-body);
+}

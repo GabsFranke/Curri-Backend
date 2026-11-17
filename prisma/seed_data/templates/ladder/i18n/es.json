@@ -1,0 +1,204 @@
+{
+  "description": "Para asesores y analistas de políticas públicas en el sector público de Nueva Zelanda, y para cualquiera cuya carrera sube de grado en grado. Tu experiencia se abre con una breve escalera de tus puestos, del más antiguo al más reciente, para que el comité vea tu progresión de un vistazo; después, una columna limpia con el detalle. Sin foto.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Tessa Rāwiri",
+        "target_job_title": "Asesora principal de políticas públicas",
+        "email": "tessa.rawiri@email.com",
+        "phone": "+64 21 555 0147",
+        "address": "Wellington, New Zealand",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/tessa-rawiri"
+          }
+        ]
+      },
+      "summary": "Asesora de políticas públicas con diez años en la administración central y local, desde el programa de graduados hasta asesora principal. Dirige la política de vivienda e infraestructura regional desde las primeras opciones hasta el documento para el Gabinete, y tiene la confianza para informar a ministros y colaborar con iwi, ayuntamientos e industria. Destaca por un asesoramiento claro, un análisis de impacto regulatorio sólido y el liderazgo sereno de pequeños equipos interinstitucionales.",
+      "experience": [
+        {
+          "job_title": "Asesora principal de políticas públicas",
+          "company_name": "Ministry of Regional Development",
+          "location": "Wellington",
+          "start_date": "2023-03",
+          "end_date": "present",
+          "description": "Dirige el programa de oferta de vivienda y financiación de infraestructuras, con un equipo de cuatro asesores.",
+          "highlights": [
+            "Dirigió el diseño de la política y el documento para el Gabinete de un fondo de infraestructura regional de 1200 millones de dólares, aprobado por el Gabinete en 2024",
+            "Redactó la declaración de impacto regulatorio de la ley de financiación, valorada por el panel independiente como conforme al estándar de calidad",
+            "Informa al ministro y al ministro adjunto cada dos semanas y los acompaña ante la comisión parlamentaria",
+            "Orienta a dos asesores sénior que empiezan a dirigir sus propios proyectos"
+          ]
+        },
+        {
+          "job_title": "Asesora sénior de políticas públicas",
+          "company_name": "Ministry of Regional Development",
+          "location": "Wellington",
+          "start_date": "2020-07",
+          "end_date": "2023-02",
+          "description": "Asesoró sobre políticas regionales de vivienda y transporte y sobre la respuesta del Gobierno a los planes de crecimiento municipales.",
+          "highlights": [
+            "Coordinó la participación de 14 ayuntamientos y 9 iwi en un nuevo marco de crecimiento de vivienda y resumió 230 alegaciones para la decisión",
+            "Construyó el modelo coste-beneficio de tres opciones de financiación, reutilizado después por dos organismos",
+            "Jefa de equipo en funciones durante cuatro meses mientras la responsable estaba de baja"
+          ]
+        },
+        {
+          "job_title": "Asesora de políticas públicas",
+          "company_name": "Harbourview City Council",
+          "location": "Wellington",
+          "start_date": "2017-02",
+          "end_date": "2020-06",
+          "description": "Trabajo de políticas y ordenanzas para la comisión municipal de vivienda, tributos y desarrollo urbano.",
+          "highlights": [
+            "Redactó la alegación del ayuntamiento sobre la política nacional de desarrollo urbano, aprobada sin cambios por los concejales",
+            "Revisó la ordenanza de aparcamiento residencial y redujo las quejas en un tercio durante su primer año"
+          ]
+        },
+        {
+          "job_title": "Asesora de políticas públicas en prácticas",
+          "company_name": "Department of Community Services",
+          "location": "Wellington",
+          "start_date": "2015-02",
+          "end_date": "2017-01",
+          "description": "Programa de graduados de dos años en los equipos de prestaciones y de vivienda comunitaria.",
+          "highlights": [
+            "Preparó correspondencia ministerial y respuestas a solicitudes de la Official Information Act dentro de los plazos legales",
+            "Analizó datos de listas de espera de vivienda comunitaria que sirvieron de base a una propuesta presupuestaria de 2016"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Victoria University of Wellington",
+          "degree_name": "Máster en Políticas Públicas",
+          "field_of_study": "Políticas públicas",
+          "start_date": "2018-02",
+          "end_date": "2020-11",
+          "gpa": "",
+          "description": "Estudió a tiempo parcial mientras trabajaba. Proyecto de investigación sobre modelos de financiación de infraestructuras regionales."
+        },
+        {
+          "institution_name": "University of Otago",
+          "degree_name": "Grado en Humanidades con matrícula de honor",
+          "field_of_study": "Economía y Estudios Maoríes",
+          "start_date": "2011-02",
+          "end_date": "2014-11",
+          "gpa": "Matrícula de honor de primera clase",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Panel de datos de vivienda regional",
+          "role": "Responsable del proyecto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-03",
+          "end_date": "2022-09",
+          "description": "Reunió datos municipales de licencias, alquileres y población en un panel que usan los gabinetes ministeriales y tres organismos.",
+          "technologies_used": [
+            "R",
+            "Power BI",
+            "Stats NZ IDI"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "Sólida en diseño de políticas y procesos del Gabinete, con las habilidades de datos para evaluar opciones y las relaciones para llevarlas a cabo.",
+        "categorized": [
+          {
+            "category_name": "Políticas y asesoramiento",
+            "skill_list": [
+              "Análisis de políticas",
+              "Documentos para el Gabinete",
+              "Declaraciones de impacto regulatorio",
+              "Informes ministeriales",
+              "Apoyo a comisiones parlamentarias",
+              "Diseño legislativo"
+            ]
+          },
+          {
+            "category_name": "Participación",
+            "skill_list": [
+              "Relación con iwi y hapū",
+              "Principios del Tratado de Waitangi",
+              "Enlace con gobiernos locales",
+              "Consulta pública",
+              "Talleres con partes interesadas"
+            ]
+          },
+          {
+            "category_name": "Datos y herramientas",
+            "skill_list": [
+              "Excel",
+              "R",
+              "Power BI",
+              "Stats NZ IDI",
+              "Análisis coste-beneficio"
+            ]
+          },
+          {
+            "category_name": "Habilidades blandas",
+            "skill_list": [
+              "Redacción clara",
+              "Mentoría",
+              "Facilitación",
+              "Criterio bajo presión"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certificado en práctica regulatoria del sector público",
+          "issuing_organization": "Government Regulatory Practice Initiative",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2021-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Equipo de políticas del año",
+          "awarding_body": "Ministry of Regional Development",
+          "date_awarded": "2024-12",
+          "description": "Por el programa de trabajo del fondo de infraestructuras."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Pagar el crecimiento: opciones de financiación para la infraestructura regional",
+          "publisher_or_conference": "Policy Quarterly",
+          "publication_date": "2021-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Citizens Advice Bureau",
+          "role": "Asesora voluntaria",
+          "cause": "Asesoramiento comunitario",
+          "start_date": "2019-03",
+          "end_date": "present",
+          "description": "Ayuda a personas con dudas sobre alquileres, prestaciones y consumo una tarde por semana.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Te reo Māori (maorí)",
+          "proficiency": "Intermedio"
+        }
+      ]
+    }
+  }
+}

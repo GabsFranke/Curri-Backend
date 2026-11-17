@@ -1,0 +1,11 @@
+<section class="cv-section panel languages-section">
+  <h2 class="panel-label">{{section_metadata.languages.title}}</h2>
+  <div class="panel-body">
+    {{#each languages as |lang|}}
+    <div class="language-item panel-item">
+      <p class="panel-name">{{lang.language_name}}</p>
+      {{#if lang.proficiency}}<p class="panel-meta">{{lang.proficiency}}</p>{{/if}}
+    </div>
+    {{/each}}
+  </div>
+</section>

@@ -1,0 +1,260 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Lucía Navarro Prieto",
+      "target_job_title": "Official Tour Guide and Tour Leader",
+      "email": "lucia.navarro@email.com",
+      "phone": "+34 655 318 207",
+      "address": "Seville, Spain",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/lucia-navarro-guide"
+        }
+      ]
+    },
+    "summary": "Official tour guide licensed by the Junta de Andalucía, guiding in Spanish, English, French and Italian for nine years. I lead walking tours, monument visits and multi-day coach circuits across Andalusia for tour operators, cruise lines and private groups, and I keep a group of forty on time, safe and curious from the first coffee to the last flamenco show.",
+    "experience": [
+      {
+        "job_title": "Tour Leader, Andalusia and Portugal Circuits",
+        "company_name": "Iberia Coach Holidays",
+        "location": "Seville, Spain",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "Lead 7 to 12 day coach circuits for English and French-speaking groups of up to 45 guests, from arrival transfer to farewell dinner.",
+        "highlights": [
+          "Run 14 to 16 circuits a season with an average guest rating of 4.9 out of 5",
+          "Handle hotel check-ins, rooming lists, local guides and drivers' hours on every day of the route",
+          "Rebuilt a Córdoba day after a station strike with no missed visits and no refunds"
+        ]
+      },
+      {
+        "job_title": "Official Tour Guide, Monuments and Old Town",
+        "company_name": "Sevilla Guías Oficiales",
+        "location": "Seville, Spain",
+        "start_date": "2017-04",
+        "end_date": "present",
+        "description": "Guide the Cathedral and Giralda, the Real Alcázar and the old town for walk-in and pre-booked groups in four languages.",
+        "highlights": [
+          "Guide about 400 visits a year, from school groups to private VIP tours",
+          "Wrote the cooperative's accessible route for guests with reduced mobility"
+        ]
+      },
+      {
+        "job_title": "Seasonal Tour Leader, Italy",
+        "company_name": "Viaggi Sole Tours",
+        "location": "Florence, Italy",
+        "start_date": "2019-04",
+        "end_date": "2020-10",
+        "description": "Led 8-day Tuscany and Umbria circuits for Spanish-speaking groups, working with local licensed guides at each site.",
+        "highlights": [
+          "Ran 11 circuits a season for groups of 30 to 40 guests",
+          "Booked timed entries for the Uffizi and the Accademia for every group"
+        ]
+      },
+      {
+        "job_title": "Shore Excursion Guide",
+        "company_name": "Costa Sur Excursions",
+        "location": "Cádiz, Spain",
+        "start_date": "2016-05",
+        "end_date": "2019-10",
+        "description": "Guided cruise passengers on half and full-day excursions from the port of Cádiz to Jerez, Seville and the white villages.",
+        "highlights": [
+          "Brought every coach back to the ship before all-aboard time in four seasons",
+          "Led sherry bodega visits in English and Italian",
+          "Trained six new excursion guides on port timings and safety briefings"
+        ]
+      },
+      {
+        "job_title": "Guest Relations Agent",
+        "company_name": "Hotel Casa del Río",
+        "location": "Seville, Spain",
+        "start_date": "2014-06",
+        "end_date": "2016-04",
+        "description": "Front desk and concierge for a 90-room city hotel: bookings, complaints, tours and restaurant reservations for international guests.",
+        "highlights": [
+          "Sold the hotel's guided city tours, raising bookings by a third in one year"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Escuela de Hostelería de Sevilla",
+        "degree_name": "Higher Technician",
+        "field_of_study": "Tourist Guiding and Information",
+        "start_date": "2015-09",
+        "end_date": "2017-06",
+        "gpa": "",
+        "description": "Two-year vocational course in guiding techniques, art history of Andalusia and group management."
+      },
+      {
+        "institution_name": "Universidad de Sevilla",
+        "degree_name": "Bachelor's degree",
+        "field_of_study": "Tourism",
+        "start_date": "2010-09",
+        "end_date": "2014-06",
+        "gpa": "",
+        "description": "Final project on the visitor flows of the Real Alcázar."
+      },
+      {
+        "institution_name": "Università per Stranieri di Perugia",
+        "degree_name": "Erasmus exchange",
+        "field_of_study": "Italian language and art history",
+        "start_date": "2012-09",
+        "end_date": "2013-02",
+        "gpa": "",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Mudéjar Seville walking route",
+        "role": "Author and guide",
+        "project_url": "https://sevillaguiasoficiales.es/mudejar",
+        "repository_url": "",
+        "start_date": "2022-01",
+        "end_date": "2022-05",
+        "description": "Designed a two-hour route on Mudéjar architecture now sold by two local operators.",
+        "technologies_used": [
+          "GetYourGuide",
+          "Bokun"
+        ],
+        "highlights": [
+          "Booked by more than 1,800 guests in its first two seasons"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Guiding",
+          "skill_list": [
+            "Monument and museum visits",
+            "Walking tours",
+            "Multi-day coach circuits",
+            "Shore excursions",
+            "Accessible tours"
+          ]
+        },
+        {
+          "category_name": "Destinations",
+          "skill_list": [
+            "Seville",
+            "Córdoba",
+            "Granada",
+            "Cádiz and Jerez",
+            "Ronda and the white villages",
+            "Lisbon",
+            "Tuscany"
+          ]
+        },
+        {
+          "category_name": "Operations",
+          "skill_list": [
+            "Rooming lists",
+            "Supplier coordination",
+            "Group timing",
+            "Incident handling",
+            "Tour expenses"
+          ]
+        },
+        {
+          "category_name": "Tools",
+          "skill_list": [
+            "Bokun",
+            "GetYourGuide",
+            "Whisper audio systems",
+            "Google Workspace"
+          ]
+        },
+        {
+          "category_name": "Soft skills",
+          "skill_list": [
+            "Storytelling",
+            "Calm under pressure",
+            "Group management",
+            "Intercultural communication"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Official Tour Guide licence, Andalusia (Spanish, English, French, Italian)",
+        "issuing_organization": "Junta de Andalucía",
+        "credential_id": "GT-SE-01284",
+        "credential_url": "",
+        "date_obtained": "2017-02",
+        "expiration_date": ""
+      },
+      {
+        "name": "First aid and basic life support",
+        "issuing_organization": "Cruz Roja Española",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2025-03",
+        "expiration_date": "2027-03"
+      },
+      {
+        "name": "DELF C1 French",
+        "issuing_organization": "Institut français",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2015-06",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Guide of the Season",
+        "awarding_body": "Iberia Coach Holidays",
+        "date_awarded": "2024-11",
+        "description": "Chosen from 60 tour leaders on guest feedback."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Seville in Three Days: a Guide's Notebook",
+        "publisher_or_conference": "Turismo de Sevilla blog",
+        "publication_date": "2023-04",
+        "url": "https://visitasevilla.es/blog/three-days",
+        "description": "A short itinerary piece for first-time visitors."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Fundación ONCE",
+        "role": "Volunteer guide",
+        "cause": "Accessibility",
+        "start_date": "2019-01",
+        "end_date": "present",
+        "description": "Lead touch tours of the Cathedral for blind and partially sighted visitors twice a year.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Spanish",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "C2"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "C1"
+      },
+      {
+        "language_name": "Italian",
+        "proficiency": "B2"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/woman-smiling-near-tree-cvpk5Y4ZWUs",
+    "image": "https://images.unsplash.com/photo-1490195117352-aa267f47f2d9?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+    "photographer": "Marivi Pazos"
+  }
+}

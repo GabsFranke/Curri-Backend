@@ -1,0 +1,10 @@
+{
+  "name": "Postcard",
+  "description": "For tour guides, tour leaders and travel staff where a photo is expected: page one is the back of a postcard, with your profile written as the message, your name and contacts on the address lines, your photo as the stamp and an airmail edge. The rest reads in one calm column.",
+  "styleIds": [
+    "creative",
+    "photo",
+    "elegant",
+    "vintage"
+  ]
+}

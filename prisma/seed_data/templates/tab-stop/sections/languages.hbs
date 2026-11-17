@@ -1,0 +1,9 @@
+<section class="cv-section">
+  <h2 class="section-title">{{section_metadata.languages.title}}</h2>
+  {{#each languages as |lang|}}
+    <div class="language-item row">
+      <p class="key language-name">{{lang.language_name}}</p>
+      <p class="entry language-level">{{lang.proficiency}}</p>
+    </div>
+  {{/each}}
+</section>

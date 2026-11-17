@@ -1,0 +1,10 @@
+{
+  "name": "Deckblatt",
+  "description": "For applications in Germany, Austria and Switzerland sent as a full dossier. Page 1 is a cover sheet with a large centred photo, your name, the job you want, contact details and a short profile; the tabular CV follows from page 2, dates on the left, newest first.",
+  "styleIds": [
+    "classic",
+    "photo",
+    "elegant",
+    "professional"
+  ]
+}

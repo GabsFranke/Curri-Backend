@@ -1,0 +1,236 @@
+{
+  "description": "Ein einspaltiger Lebenslauf für erfahrene Fachkräfte in Brasilien, die sich über Jobportale bewerben: Deine aktuelle oder letzte Stelle eröffnet die Berufserfahrung in einem farbigen Feld, frühere Stellen folgen zurückhaltender, damit Recruiter zuerst sehen, wo du heute stehst.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rafael Moreira",
+        "target_job_title": "Koordinator Bedarfsplanung",
+        "email": "rafael.moreira@email.com",
+        "phone": "+55 19 99631-4870",
+        "address": "Campinas, SP, Brazil",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rafael-moreira-scm"
+          }
+        ]
+      },
+      "summary": "Supply-Chain-Analyst mit sieben Jahren Erfahrung in Bedarfs- und Versorgungsplanung für Konsumgüter und Handel. Ich steuere den monatlichen S&OP-Zyklus eines Lebensmittelherstellers mit 1.200 Artikeln, habe die Prognosegenauigkeit von 61 % auf 78 % gesteigert und den Fertigwarenbestand um 22 Tage gesenkt, ohne den Servicegrad zu verschlechtern. Jetzt suche ich meine erste Koordinationsrolle mit einem kleinen Planungsteam.",
+      "experience": [
+        {
+          "job_title": "Senior Analyst Bedarfsplanung",
+          "company_name": "Sabor da Terra Alimentos",
+          "location": "Campinas, SP, Brazil",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Verantwortlich für die statistische Prognose und das Demand Review im S&OP-Prozess für Snacks und Kekse, verkauft über Handel, Großhandel und Distributoren in 18 Bundesstaaten.",
+          "highlights": [
+            "Prognosegenauigkeit (1 - WMAPE) in zwei Jahren von 61 % auf 78 % gesteigert, durch Artikelsegmentierung und Umstellung auf SAP IBP",
+            "Fertigwarenbestand von 54 auf 32 Tage Reichweite gesenkt und so rund R$ 38 Millionen Working Capital freigesetzt",
+            "Leitung des monatlichen Demand-Consensus-Meetings mit den Direktoren aus Vertrieb, Marketing und Finanzen",
+            "Promotion-Uplift-Modell entwickelt, mit dem heute jede Trade-Kampagne der drei größten Handelsketten geplant wird",
+            "Einarbeitung und Review der Arbeit von zwei Planungsanalysten und einem Praktikanten",
+            "Wöchentliches Demand Sensing für die 80 Artikel mit der Hälfte des Umsatzes eingeführt, 40 % weniger Eilaufträge"
+          ]
+        },
+        {
+          "job_title": "Analyst Versorgungsplanung",
+          "company_name": "Varejo Bom Preço",
+          "location": "São Paulo, SP, Brazil",
+          "start_date": "2019-08",
+          "end_date": "2022-02",
+          "description": "Nachschubplanung für 140 Supermärkte und zwei Distributionszentren in Trockensortiment und Drogerie.",
+          "highlights": [
+            "Out-of-Stock im Trockensortiment von 9,5 % auf 5,8 % gesenkt, mit neuen Sicherheitsbeständen je Filialcluster",
+            "Wöchentlichen Bestellvorschlag in Power BI und Python automatisiert, 12 Analystenstunden pro Woche gespart",
+            "Versorgung für Black Friday und Weihnachten geplant, beide Jahre mit über 96 % Servicegrad",
+            "Lieferkalender mit 35 Lieferanten verhandelt, um den Wareneingang in den Lagern zu glätten",
+            "Sortimentsreview geleitet, das 600 Langsamdreher aus kleineren Filialen entfernte"
+          ]
+        },
+        {
+          "job_title": "Logistikanalyst",
+          "company_name": "TransLog Brasil",
+          "location": "Jundiaí, SP, Brazil",
+          "start_date": "2018-01",
+          "end_date": "2019-07",
+          "description": "Transport- und Lagerkennzahlen für einen Logistikdienstleister mit Kunden aus Pharma und Kosmetik.",
+          "highlights": [
+            "Tägliches KPI-Dashboard für Liefertreue, Frachtkosten pro Kilo und Kommissionierleistung aufgebaut",
+            "Inbetriebnahme eines neuen Lagers mit 18.000 m² für einen Kosmetikkunden unterstützt",
+            "Frachtkosten pro Kilo um 11 % gesenkt durch gebündelte Ladungen auf der Strecke São Paulo-Rio de Janeiro",
+            "Wareneingang analysiert und Wartezeit der Lkw an der Rampe von 3 Stunden auf 70 Minuten verkürzt",
+            "Monatliches Service-Review mit den drei größten Kunden vorbereitet"
+          ]
+        },
+        {
+          "job_title": "Praktikant Wirtschaftsingenieurwesen",
+          "company_name": "Metalúrgica Paulista",
+          "location": "Sorocaba, SP, Brazil",
+          "start_date": "2016-07",
+          "end_date": "2017-12",
+          "description": "Produktionsplanung und Lean-Projekte an einer Linie für Autoteile.",
+          "highlights": [
+            "SMED-Projekt geleitet, das die Rüstzeit der Pressen von 45 auf 18 Minuten senkte",
+            "Wochenplan für zwei Pressenlinien in Excel erstellt, statt einer Papiertafel",
+            "20 Mitarbeitende in 5S und visuellem Management geschult"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Fundação Getulio Vargas (FGV)",
+          "degree_name": "MBA",
+          "field_of_study": "Supply Chain Management",
+          "start_date": "2021-03",
+          "end_date": "2023-02",
+          "gpa": "",
+          "description": "Abschlussarbeit über kollaborative Prognosen zwischen Lebensmittelherstellern und Handelsketten."
+        },
+        {
+          "institution_name": "Universidade Estadual de Campinas (Unicamp)",
+          "degree_name": "Bachelor",
+          "field_of_study": "Wirtschaftsingenieurwesen",
+          "start_date": "2013-02",
+          "end_date": "2017-12",
+          "gpa": "",
+          "description": "Mitglied im Enactus-Team; Abschlussprojekt zur Bestandspolitik eines regionalen Großhändlers, später vom Unternehmen übernommen."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Einführung der Bedarfsplanung in SAP IBP",
+          "role": "Key User Bedarfsplanung",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Umstellung der statistischen Prognose von Tabellen auf SAP IBP in allen Geschäftsbereichen.",
+          "technologies_used": [
+            "SAP IBP",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Pünktlicher Go-live mit Prognosen für 1.200 Artikel im ersten Zyklus"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Planer, der aus Daten einen Plan macht, hinter dem Vertrieb und Operations stehen.",
+        "categorized": [
+          {
+            "category_name": "Planung",
+            "skill_list": [
+              "S&OP",
+              "Bedarfsprognose",
+              "Bestandspolitik",
+              "Nachschub",
+              "Aktionsplanung"
+            ]
+          },
+          {
+            "category_name": "Systeme und Daten",
+            "skill_list": [
+              "SAP IBP",
+              "SAP S/4HANA",
+              "Power BI",
+              "Python (pandas)",
+              "Excel für Fortgeschrittene",
+              "SQL"
+            ]
+          },
+          {
+            "category_name": "Methoden",
+            "skill_list": [
+              "Lean",
+              "Six Sigma Green Belt",
+              "Statistische Prognose",
+              "ABC/XYZ-Analyse"
+            ]
+          },
+          {
+            "category_name": "Branchen",
+            "skill_list": [
+              "Lebensmittel und Getränke",
+              "Lebensmittelhandel",
+              "Logistikdienstleistung",
+              "Autoteile"
+            ]
+          },
+          {
+            "category_name": "Soft Skills",
+            "skill_list": [
+              "Moderation",
+              "Verhandlung",
+              "Coaching von Analysten",
+              "Klares Reporting an die Leitung"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified in Planning and Inventory Management (CPIM)",
+          "issuing_organization": "ASCM",
+          "credential_id": "CPIM-2024-58213",
+          "credential_url": "",
+          "date_obtained": "2024-06",
+          "expiration_date": "2029-06"
+        },
+        {
+          "name": "Six Sigma Green Belt",
+          "issuing_organization": "Instituto Lean Brasil",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Auszeichnung für Supply-Chain-Exzellenz",
+          "awarding_body": "Sabor da Terra Alimentos",
+          "date_awarded": "2024-12",
+          "description": "Für das Programm zur Bestandsreduzierung."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Aktionen ohne Out-of-Stock: Trade-Kampagnen mit Handelsdaten planen",
+          "publisher_or_conference": "Fórum de Supply Chain Campinas",
+          "publication_date": "2025-05",
+          "url": "",
+          "description": "Vortrag über das Teilen von Sell-out-Daten mit Handelsketten."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Banco de Alimentos de Campinas",
+          "role": "Ehrenamtlicher Logistikplaner",
+          "cause": "Ernährungssicherheit",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "Ich plane die wöchentlichen Abholtouren von Supermärkten zu den Partnerorganisationen.",
+          "highlights": [
+            "Abgeholte Lebensmittel pro Tour um rund 30 % gesteigert"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portugiesisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Englisch",
+          "proficiency": "Verhandlungssicher"
+        },
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Gute Kenntnisse"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "description": "Um currículo simples e compatível com ATS no estilo tabular alemão, para controladoria, finanças e outras áreas administrativas com candidatura online: datas e categorias de competências ficam numa coluna estreita à esquerda, e todo o resto começa numa mesma tabulação.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Julia Brandt",
+        "target_job_title": "Controller sênior, custos de fábrica e de produto",
+        "email": "julia.brandt@email.de",
+        "phone": "+49 711 555 0193",
+        "address": "Stuttgart, Germany",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/julia-brandt-controlling"
+          }
+        ]
+      },
+      "summary": "Controller com nove anos na indústria, da controladoria de fábrica ao custeio de produto para um negócio de transmissão de 640 milhões de euros. Preparo relatórios mensais, orçamentos e modelos de custos que os gerentes de fábrica realmente usam, e migrei duas fábricas do Excel para SAP S/4HANA e SAP Analytics Cloud. Busco uma posição de liderança em controladoria de fábrica ou de unidade de negócio.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Controller sênior, custeio de produto",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2023-07",
+          "end_date": "present",
+          "description": "Custeio de produto e controladoria de duas fábricas (1.100 funcionários) na unidade de câmbios e eixos elétricos.",
+          "highlights": [
+            "Responsável pelo custo padrão de 2.400 materiais no SAP S/4HANA CO-PC e pela rodada anual de custeio",
+            "Criei um modelo de custos para propostas de eixos elétricos que reduziu a preparação de dez para três dias",
+            "Conduzi a análise mensal de desvios com a gerência da fábrica; identifiquei 3,2 milhões de euros de economia em refugo e retrabalho em 2024",
+            "Coordeno o orçamento e três forecasts por ano para as duas fábricas com 14 gestores de centros de custo",
+            "Implantei o modelo de cálculo make-or-buy usado hoje em toda compra acima de 250.000 euros"
+          ]
+        },
+        {
+          "id": "exp-1b",
+          "job_title": "Controller de fábrica",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2021-04",
+          "end_date": "2023-06",
+          "description": "Controladoria da fábrica de câmbios de Feuerbach, com 640 funcionários e base de custos de 95 milhões de euros.",
+          "highlights": [
+            "Fechamento mensal e relatório da fábrica para centros de custo, estoques e produtos em processo",
+            "Refiz os critérios de rateio com o gerente da fábrica, encerrando uma longa disputa sobre custos logísticos",
+            "Preparei o business case de uma nova linha de têmpera (11 milhões de euros), aprovado pela diretoria em 2022"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Controller de fábrica",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2018-01",
+          "end_date": "2021-03",
+          "description": "Única controller de uma fábrica de usinagem com 380 pessoas, fornecedora da indústria automotiva.",
+          "highlights": [
+            "Fechamento mensal de centros de custo, avaliação de estoques e produtos em processo",
+            "Criei um relatório semanal de KPIs de produção, OEE e horas extras, adotado pelas três fábricas do grupo",
+            "Apoiei a migração para SAP S/4HANA como usuária-chave de CO, com casos de teste e treinamento de 40 usuários",
+            "Reduzi em 1,4 milhão de euros os estoques de baixo giro com uma revisão mensal com compras e logística"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Controller júnior",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Relatórios e contabilidade de centros de custo na equipe de controladoria do grupo.",
+          "highlights": [
+            "Preparei o relatório mensal do grupo para a diretoria executiva e o conselho de supervisão",
+            "Automatizei os relatórios de centros de custo com Excel e Power Query, economizando dois dias por mês"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Estudante dual, Administração",
+          "company_name": "Hager Elektrowerke GmbH",
+          "location": "Ludwigsburg",
+          "start_date": "2013-10",
+          "end_date": "2016-08",
+          "description": "Programa dual de três anos com estágios em contabilidade, compras e controladoria.",
+          "highlights": [
+            "TCC sobre custeio ABC no centro logístico, adotado no orçamento de 2017"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Hochschule Pforzheim",
+          "degree_name": "Mestrado em Artes",
+          "field_of_study": "Controladoria, Finanças e Contabilidade",
+          "start_date": "2017-10",
+          "end_date": "2019-09",
+          "gpa": "1.6",
+          "description": "Em meio período, trabalhando. Dissertação sobre forecasts contínuos em indústrias de médio porte."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "DHBW Stuttgart",
+          "degree_name": "Bacharelado em Artes",
+          "field_of_study": "Administração, Indústria",
+          "start_date": "2013-10",
+          "end_date": "2016-09",
+          "gpa": "1.8",
+          "description": "Programa dual com a Hager Elektrowerke. TCC sobre custeio ABC na logística."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Relatórios de fábrica no SAP Analytics Cloud",
+          "role": "Líder de projeto, controladoria",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Substituí 30 relatórios de fábrica em Excel por uma story do SAC alimentada pelo S/4HANA para as duas fábricas.",
+          "technologies_used": [
+            "SAP Analytics Cloud",
+            "SAP S/4HANA",
+            "SAP BW/4HANA"
+          ],
+          "highlights": [
+            "Reduzi o esforço mensal de relatórios de quatro dias para um"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Controladoria",
+            "skill_list": [
+              "Custeio de produto",
+              "Controladoria de fábrica",
+              "Orçamento e forecast",
+              "Análise de desvios",
+              "Contabilidade de centros de custo",
+              "Avaliação de estoques"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Sistemas",
+            "skill_list": [
+              "SAP S/4HANA CO-PC",
+              "SAP Analytics Cloud",
+              "Power BI",
+              "Excel e Power Query"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Métodos",
+            "skill_list": [
+              "Custeio ABC",
+              "Análise make-or-buy",
+              "Business cases",
+              "Desenho de KPIs",
+              "Forecasts contínuos"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Normas",
+            "skill_list": [
+              "HGB",
+              "IFRS"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Controller certificada",
+          "issuing_organization": "Controller Akademie",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "c-2",
+          "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+          "issuing_organization": "SAP",
+          "credential_id": "C_TS4CO_2021",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Melhor dissertação de mestrado em meio período",
+          "awarding_body": "Hochschule Pforzheim",
+          "date_awarded": "2019-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Forecasts contínuos na média empresa: o que funciona no chão de fábrica",
+          "publisher_or_conference": "Controller Magazin",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "IHK Region Stuttgart",
+          "role": "Examinadora, provas finais de assistente administrativo industrial",
+          "cause": "Formação profissional",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Elaboro e corrijo duas vezes por ano a parte de controladoria das provas finais.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Alemão",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Inglês",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "l-3",
+          "language_name": "Francês",
+          "proficiency": "Bom (B1)"
+        }
+      ]
+    }
+  }
+}

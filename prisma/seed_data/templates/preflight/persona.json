@@ -1,0 +1,250 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Ciarán Doyle",
+      "target_job_title": "Senior First Officer, A320 family",
+      "email": "ciaran.doyle@email.com",
+      "phone": "+353 87 555 0193",
+      "address": "Swords, Co. Dublin",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/ciaran-doyle-pilot"
+        }
+      ]
+    },
+    "summary": "Senior First Officer with 6,400 hours, 4,900 of them on the A320 family, flying short- and medium-haul from Dublin, Cork and seasonal European bases. Line training first officer since 2023, with a clean line check and simulator record and a calm, procedural style on the flight deck. Holds an unrestricted EASA ATPL with A320 and A321neo ratings, a current Class 1 medical and ICAO Level 6 English, and is ready for command upgrade or a move to long-haul.",
+    "experience": [
+      {
+        "job_title": "Senior First Officer, Line Training First Officer",
+        "company_name": "Emerald Skies Airlines",
+        "location": "Dublin",
+        "start_date": "2021-03",
+        "end_date": "present",
+        "description": "A320 and A321neo operations on a short- and medium-haul network of 70 routes across Europe and North Africa, up to four sectors a day.",
+        "highlights": [
+          "Line trains new first officers from the type rating to their final line check; 26 trainees released to the line since 2023.",
+          "Flew as non-handling pilot on the first A321neo winter season into Innsbruck and Chambéry, helping write the airport briefings.",
+          "Acted as the base's pilot representative for roster stability, working with crew control on standby patterns and fatigue reports.",
+          "Member of the base safety action group; proposed the turnaround checklist change that cut late fuel figures by a third."
+        ]
+      },
+      {
+        "job_title": "First Officer, A320",
+        "company_name": "Celtic Regional Air",
+        "location": "Cork",
+        "start_date": "2016-05",
+        "end_date": "2021-02",
+        "description": "A320 first officer on scheduled and charter flying from Cork and Shannon, including summer bases in Faro and Palma.",
+        "highlights": [
+          "Logged 3,300 hours on type with no reportable occurrences attributable to crew.",
+          "Promoted to senior first officer in 2019, flying with newly upgraded captains.",
+          "Volunteer CRM facilitator for the annual recurrent course, 2019 and 2020.",
+          "Took part in the Cork base's first EFB rollout, testing the performance app and training colleagues before go-live."
+        ]
+      },
+      {
+        "job_title": "First Officer, ATR 72",
+        "company_name": "Westlink Aviation",
+        "location": "Galway",
+        "start_date": "2013-09",
+        "end_date": "2016-04",
+        "description": "Turboprop first officer on domestic and UK regional routes, many into short runways and Atlantic weather.",
+        "highlights": [
+          "Flew 1,250 hours on the ATR 72-600, most of them in winter crosswind and icing conditions.",
+          "Kept the base's company manual amendments up to date as the pilots' document focal point.",
+          "Completed winter operations, de-icing and contaminated runway training each season, with no unstable approaches recorded."
+        ]
+      },
+      {
+        "job_title": "Flight Instructor",
+        "company_name": "Shannon Flight Academy",
+        "location": "Shannon",
+        "start_date": "2012-04",
+        "end_date": "2013-08",
+        "description": "Taught PPL and night rating students on the Cessna 172 and Piper Seneca while building hours.",
+        "highlights": [
+          "Sent 18 students solo and 9 to their PPL skill test with a first-time pass.",
+          "Built 950 hours of instruction and multi-engine time, including night and instrument flying in Irish winter weather."
+        ]
+      },
+      {
+        "job_title": "Flight Operations Assistant",
+        "company_name": "Celtic Regional Air",
+        "location": "Shannon",
+        "start_date": "2010-06",
+        "end_date": "2010-09",
+        "description": "Summer role in the operations control room before flight training, preparing crew briefing packs and tracking aircraft movements.",
+        "highlights": [
+          "Learned how dispatch, crewing and maintenance work together on a busy regional schedule."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Shannon Flight Academy",
+        "degree_name": "Integrated ATPL course",
+        "field_of_study": "Frozen ATPL, CPL, ME/IR, MCC",
+        "start_date": "2010-09",
+        "end_date": "2012-03",
+        "gpa": "ATPL theory average 94%",
+        "description": "All 13 ATPL theory exams passed at the first attempt."
+      },
+      {
+        "institution_name": "University College Dublin",
+        "degree_name": "BSc",
+        "field_of_study": "Physics",
+        "start_date": "2006-09",
+        "end_date": "2010-06",
+        "gpa": "2.1",
+        "description": "Final-year project on wake turbulence modelling for closely spaced parallel approaches."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Winter Alpine Ops Briefing Pack",
+        "role": "Co-author",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-09",
+        "end_date": "2023-12",
+        "description": "Wrote the crew briefing pack for the airline's first ski season into Innsbruck and Chambéry with the training department.",
+        "technologies_used": [
+          "EFB",
+          "Lido mPilot"
+        ],
+        "highlights": [
+          "Adopted across three bases for the 2023 and 2024 winter seasons."
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "Flight time",
+          "skill_list": [
+            "Total 6,400 h",
+            "A320 family 4,900 h",
+            "ATR 72 1,250 h",
+            "PIC 380 h",
+            "Multi-crew 6,150 h"
+          ]
+        },
+        {
+          "category_name": "Aircraft",
+          "skill_list": [
+            "A320",
+            "A321neo",
+            "ATR 72-600",
+            "Cessna 172",
+            "Piper Seneca"
+          ]
+        },
+        {
+          "category_name": "Operations",
+          "skill_list": [
+            "CAT IIIA",
+            "RNP AR",
+            "ETOPS awareness",
+            "Steep approach"
+          ]
+        },
+        {
+          "category_name": "Training",
+          "skill_list": [
+            "Line training (LTFO)",
+            "CRM facilitation",
+            "PPL and night rating instruction"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "EFB and Lido mPilot",
+            "Flysmart performance",
+            "ACARS",
+            "Crew rostering systems"
+          ]
+        },
+        {
+          "category_name": "Soft skills",
+          "skill_list": [
+            "Crew resource management",
+            "Line training",
+            "Calm under pressure"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "EASA ATPL(A), unrestricted",
+        "issuing_organization": "Irish Aviation Authority",
+        "credential_id": "IE.FCL.ATPL.40218",
+        "credential_url": "",
+        "date_obtained": "2016-11",
+        "expiration_date": ""
+      },
+      {
+        "name": "A320 type rating, IR",
+        "issuing_organization": "Irish Aviation Authority",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2016-04",
+        "expiration_date": "2027-04"
+      },
+      {
+        "name": "Class 1 medical",
+        "issuing_organization": "Irish Aviation Authority",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2026-08",
+        "expiration_date": "2027-08"
+      }
+    ],
+    "awards": [
+      {
+        "name": "Captain's Commendation",
+        "awarding_body": "Emerald Skies Airlines",
+        "date_awarded": "2024-02",
+        "description": "For crew coordination during a diversion with a medical emergency on board."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Briefing for the Alpine Winter",
+        "publisher_or_conference": "Irish Pilots' Association Journal",
+        "publication_date": "2024-10",
+        "url": "",
+        "description": "Lessons from two winters into mountain airports."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Young Aviators Ireland",
+        "role": "Careers Mentor",
+        "cause": "Education",
+        "start_date": "2019-01",
+        "end_date": "present",
+        "description": "Mentors school leavers thinking about a flying career and speaks at school careers days.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native, ICAO Level 6"
+      },
+      {
+        "language_name": "Irish",
+        "proficiency": "Fluent"
+      },
+      {
+        "language_name": "French",
+        "proficiency": "Conversational (B1)"
+      }
+    ]
+  },
+  "photo": "liam-oconnor"
+}

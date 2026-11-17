@@ -1,0 +1,248 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rohan Iyer",
+      "target_job_title": "Senior Backend Software Engineer",
+      "email": "rohan.iyer@email.com",
+      "phone": "+1 (206) 555-0172",
+      "address": "Seattle, WA",
+      "links": [
+        {
+          "key": "GitHub",
+          "value": "https://github.com/rohaniyer"
+        },
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/rohan-iyer-dev"
+        }
+      ]
+    },
+    "summary": "Backend engineer with eight years building payment and logistics services in Go and Java. I design APIs and data pipelines that stay fast under peak load, own them in production, and like turning on-call pain into fixes that stick. Looking for a senior or staff role on a platform team.",
+    "experience": [
+      {
+        "job_title": "Senior Software Engineer",
+        "company_name": "Tidewater Freight",
+        "location": "Seattle, WA",
+        "start_date": "2022-03",
+        "end_date": "present",
+        "description": "Tech lead for the shipment pricing platform, a team of six engineers serving quotes to 40,000 carriers and shippers.",
+        "highlights": [
+          "Rebuilt the quote service in Go on Kubernetes, cutting p99 latency from 900 ms to 120 ms at 3,000 requests a second",
+          "Moved pricing rules from a shared Oracle schema to an event-driven model on Kafka, ending a weekly release freeze",
+          "Introduced SLOs and error budgets for 14 services; paging incidents fell 45% in two quarters",
+          "Cut AWS spend for the pricing platform by 28% ($410k a year) by right-sizing clusters and moving batch jobs to spot instances",
+          "Mentored four engineers, two of whom were promoted to senior"
+        ]
+      },
+      {
+        "job_title": "Software Engineer II",
+        "company_name": "Larkspur Pay",
+        "location": "Seattle, WA",
+        "start_date": "2019-01",
+        "end_date": "2022-02",
+        "description": "Backend engineer on the payouts team of a payments startup that grew from 200 to 2,500 merchants.",
+        "highlights": [
+          "Designed the idempotent payouts API in Java and Spring Boot that moved $1.2B in its first year",
+          "Built reconciliation jobs in Python and PostgreSQL that caught $3M in mismatched settlements",
+          "Led the migration from a monolith to six services with zero failed payouts during cutover",
+          "Wrote the on-call runbooks and alerting for payouts, bringing mean time to recovery from 50 to 12 minutes"
+        ]
+      },
+      {
+        "job_title": "Software Engineer",
+        "company_name": "Cascade Health Systems",
+        "location": "Portland, OR",
+        "start_date": "2016-07",
+        "end_date": "2018-12",
+        "description": "Full-stack work on scheduling software used by 60 clinics.",
+        "highlights": [
+          "Shipped an appointment reminder service that cut no-shows by 18%",
+          "Added integration tests to a legacy codebase, lifting coverage from 22% to 70%",
+          "Built the REST API behind the clinic mobile app, used for 30,000 bookings a month"
+        ]
+      },
+      {
+        "job_title": "Software Engineering Intern",
+        "company_name": "Northline Logistics",
+        "location": "Tacoma, WA",
+        "start_date": "2015-06",
+        "end_date": "2015-09",
+        "description": "Summer internship on the warehouse systems team.",
+        "highlights": [
+          "Built a barcode scan validation service in Java that cut mis-picks at two warehouses by 9%"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Georgia Institute of Technology",
+        "degree_name": "Master of Science",
+        "field_of_study": "Computer Science",
+        "start_date": "2019-08",
+        "end_date": "2022-05",
+        "gpa": "3.9",
+        "description": "Part-time online program; specialization in computing systems, with coursework in distributed computing and high-performance computer architecture."
+      },
+      {
+        "institution_name": "Oregon State University",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Computer Science",
+        "start_date": "2012-09",
+        "end_date": "2016-06",
+        "gpa": "3.7",
+        "description": "Coursework in distributed systems, databases and operating systems; teaching assistant for data structures."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "ratelimitd",
+        "role": "Creator and maintainer",
+        "project_url": "",
+        "repository_url": "https://github.com/rohaniyer/ratelimitd",
+        "start_date": "2021-05",
+        "end_date": "present",
+        "description": "Open-source distributed rate limiter for Go services, backed by Redis.",
+        "technologies_used": [
+          "Go",
+          "Redis",
+          "gRPC"
+        ],
+        "highlights": [
+          "1,900 GitHub stars and used in production by at least 12 companies"
+        ]
+      },
+      {
+        "project_name": "Carrier capacity forecast",
+        "role": "Backend lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-06",
+        "end_date": "2023-12",
+        "description": "Hackathon prototype turned product feature that predicts weekly truck capacity by lane.",
+        "technologies_used": [
+          "Python",
+          "BigQuery",
+          "Airflow"
+        ],
+        "highlights": [
+          "Now drives 8% of quote volume through dynamic discounts"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Backend and platform engineer, strongest in distributed systems, APIs and production operations.",
+      "categorized": [
+        {
+          "category_name": "Languages",
+          "skill_list": [
+            "Go",
+            "Java",
+            "Python",
+            "SQL",
+            "TypeScript"
+          ]
+        },
+        {
+          "category_name": "Frameworks",
+          "skill_list": [
+            "Spring Boot",
+            "gRPC",
+            "FastAPI",
+            "React"
+          ]
+        },
+        {
+          "category_name": "Cloud and data",
+          "skill_list": [
+            "AWS",
+            "GCP",
+            "Kubernetes",
+            "Terraform",
+            "Kafka",
+            "PostgreSQL",
+            "Redis",
+            "BigQuery"
+          ]
+        },
+        {
+          "category_name": "Observability",
+          "skill_list": [
+            "Prometheus",
+            "Grafana",
+            "OpenTelemetry",
+            "Datadog"
+          ]
+        },
+        {
+          "category_name": "Practices",
+          "skill_list": [
+            "System design",
+            "Observability",
+            "SLOs",
+            "Code review",
+            "Mentoring"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "AWS Certified Solutions Architect, Associate",
+        "issuing_organization": "Amazon Web Services",
+        "credential_id": "AWS-SAA-7731",
+        "credential_url": "",
+        "date_obtained": "2023-04",
+        "expiration_date": "2026-04"
+      },
+      {
+        "name": "Certified Kubernetes Application Developer (CKAD)",
+        "issuing_organization": "The Linux Foundation",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2022-09",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Engineering Excellence Award",
+        "awarding_body": "Tidewater Freight",
+        "date_awarded": "2024-01",
+        "description": "For the quote service rebuild, chosen from 120 engineers."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Idempotency keys in practice: lessons from a payouts API",
+        "publisher_or_conference": "Seattle Go Meetup",
+        "publication_date": "2021-10",
+        "url": "",
+        "description": "Talk on retry-safe payment APIs, later published on the company engineering blog."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Code the Sound",
+        "role": "Mentor",
+        "cause": "Tech education",
+        "start_date": "2020-02",
+        "end_date": "present",
+        "description": "Coach adults moving into software careers through weekly code reviews and mock interviews.",
+        "highlights": [
+          "Mentored 15 learners; 11 now work as engineers"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Tamil",
+        "proficiency": "Conversational"
+      }
+    ]
+  },
+  "photo": "arjun-mehta"
+}

@@ -1,0 +1,242 @@
+{
+  "description": "Um currículo de uma coluna, compatível com ATS, para professores do ensino fundamental e médio nos Estados Unidos, com cara de folha de caderno: uma linha dupla vermelha de margem desce por todas as páginas, os títulos das seções ficam em vermelho sobre linhas azuis e suas licenças aparecem logo depois do resumo.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Keisha Lawson",
+        "target_job_title": "Professora de Ciências do Ensino Fundamental II",
+        "email": "keisha.lawson.edu@email.com",
+        "phone": "(704) 555-0163",
+        "address": "Charlotte, NC",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/keishalawson-edu"
+          }
+        ]
+      },
+      "summary": "Professora de ciências com certificação da National Board e nove anos nos anos 6 a 8, os últimos cinco ensinando ciências para o 7º e o 8º ano em uma escola Title I. Cria unidades baseadas em investigação a partir do NC Standard Course of Study, usa dados formativos para agrupar os alunos toda semana e conduz uma sala PBIS em que 150 alunos por ano dominam as rotinas já na segunda semana. Elevou de 58% para 74% a parcela de alunos do 8º ano com desempenho proficiente na prova estadual de Ciências de fim de ano em três anos.",
+      "experience": [
+        {
+          "job_title": "Professora de Ciências do 7º e 8º ano",
+          "company_name": "Eastover Ridge Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2021-08",
+          "end_date": "present",
+          "description": "Leciono ciências para cinco turmas do 7º e 8º ano (cerca de 150 alunos) em uma escola Title I onde 38% dos alunos estão aprendendo inglês como segunda língua.",
+          "highlights": [
+            "Elevei a proficiência do 8º ano na prova EOG de Ciências de 58% para 74% entre 2022 e 2025, o maior avanço da zona leste do distrito",
+            "Leciono em coensino duas turmas inclusivas com uma professora de educação especial, incluindo em cada aula prática as adaptações do IEP",
+            "Redesenhei a sequência de laboratório do 7º ano com base no novo currículo de ciências do distrito, com cadernos de laboratório e escrita de afirmação, evidência e raciocínio em cada unidade",
+            "Lidero a comunidade de aprendizagem de ciências do 8º ano, com quatro professores: avaliações comuns, protocolos de dados e planos de reforço",
+            "Oriento dois professores iniciantes por ano no programa de apoio do distrito",
+            "Faço parte da equipe de melhoria da escola e apresento os dados de ciências às famílias nas noites trimestrais de currículo"
+          ]
+        },
+        {
+          "job_title": "Professora de Ciências do 6º ano",
+          "company_name": "Pine Hollow Middle School",
+          "location": "Gastonia, NC",
+          "start_date": "2017-08",
+          "end_date": "2021-06",
+          "description": "Lecionei ciências da Terra e física do 6º ano para quatro turmas por ano e treinei a equipe de Science Olympiad da escola.",
+          "highlights": [
+            "Levei a equipe para laboratórios remotos e híbridos em 2020, com kits para casa para 120 alunos",
+            "Montei toda semana grupos de reforço e aprofundamento com base nos tickets de saída, fechando uma diferença de 15 pontos entre alunos multilíngues e os colegas nas provas das unidades",
+            "Criei o primeiro diário de notas por padrões do ano, depois adotado pelas equipes de matemática e língua inglesa",
+            "Levei a equipe de Science Olympiad ao torneio estadual duas vezes"
+          ]
+        },
+        {
+          "job_title": "Instrutora de Ciências de Férias",
+          "company_name": "Discovery Place Science",
+          "location": "Charlotte, NC",
+          "start_date": "2016-06",
+          "end_date": "2017-08",
+          "description": "Conduzi colônias de férias práticas de ciências de uma semana para grupos de 20 crianças de 8 a 12 anos durante dois verões.",
+          "highlights": [
+            "Escrevi três programas de colônia sobre robótica, ciência forense e meteorologia que o museu ainda oferece",
+            "Treinei e supervisionei seis monitores do ensino médio por semana"
+          ]
+        },
+        {
+          "job_title": "Professora Estagiária, Ciências",
+          "company_name": "Northwood Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2017-01",
+          "end_date": "2017-05",
+          "description": "Estágio docente em tempo integral em ciências da vida no 7º ano, com uma professora supervisora certificada pela National Board.",
+          "highlights": [
+            "Planejei e ministrei uma unidade de ecologia de seis semanas, com um levantamento de biodiversidade no pátio da escola"
+          ]
+        },
+        {
+          "job_title": "Tutora de Contraturno, Matemática e Ciências",
+          "company_name": "Watauga County Schools",
+          "location": "Boone, NC",
+          "start_date": "2014-09",
+          "end_date": "2016-05",
+          "description": "Dei aulas de reforço para pequenos grupos de alunos do 6º ao 8º ano três tardes por semana durante a faculdade.",
+          "highlights": [
+            "80% dos alunos acompanhados subiram pelo menos um conceito na nota bimestral"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of North Carolina at Charlotte",
+          "degree_name": "Mestrado em Educação",
+          "field_of_study": "Currículo e Didática",
+          "start_date": "2019-08",
+          "end_date": "2021-05",
+          "gpa": "GPA 3.9",
+          "description": "Pesquisa-ação sobre agrupamentos formativos semanais em ciências do 6º ano, apresentada aos coordenadores de ciências do distrito."
+        },
+        {
+          "institution_name": "Appalachian State University",
+          "degree_name": "Bacharelado",
+          "field_of_study": "Educação para o Ensino Fundamental II, Ciências e Matemática",
+          "start_date": "2013-08",
+          "end_date": "2017-05",
+          "gpa": "GPA 3.6",
+          "description": "Programa de licenciatura para o ensino fundamental II com ênfase em ciências e matemática; estágios em três escolas do condado de Watauga antes do estágio em tempo integral."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Laboratório de Bacia no Pátio",
+          "role": "Professora responsável",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-01",
+          "end_date": "2024-06",
+          "description": "Transformei uma vala de drenagem atrás da escola em um laboratório ao ar livre onde todo aluno do 7º ano analisa a qualidade da água quatro vezes por ano.",
+          "technologies_used": [
+            "Sondas Vernier",
+            "Google Sheets",
+            "iNaturalist"
+          ],
+          "highlights": [
+            "Conquistei um financiamento de US$ 6.500 de uma concessionária local para sondas e um jardim de chuva"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ensino de ciências por investigação, ensino orientado por dados e gestão de sala inclusiva do 6º ao 8º ano.",
+        "categorized": [
+          {
+            "category_name": "Ensino",
+            "skill_list": [
+              "NC Standard Course of Study",
+              "Investigação alinhada ao NGSS",
+              "Ensino diferenciado",
+              "Coensino",
+              "Segurança no laboratório"
+            ]
+          },
+          {
+            "category_name": "Avaliação",
+            "skill_list": [
+              "Avaliação formativa",
+              "Avaliações comuns",
+              "Avaliação por padrões",
+              "Preparação para a prova EOG"
+            ]
+          },
+          {
+            "category_name": "Sala de aula",
+            "skill_list": [
+              "PBIS",
+              "Práticas restaurativas",
+              "Apoio a alunos multilíngues",
+              "Adaptações IEP e 504"
+            ]
+          },
+          {
+            "category_name": "Tecnologia",
+            "skill_list": [
+              "Canvas",
+              "PowerSchool",
+              "Google Classroom",
+              "Gizmos",
+              "Nearpod"
+            ]
+          },
+          {
+            "category_name": "Formação continuada",
+            "skill_list": [
+              "Condução de comunidades de aprendizagem",
+              "Mentoria de professores iniciantes",
+              "Protocolos de dados",
+              "Elaboração de currículo"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "North Carolina Professional Educator's License, Science (6-9)",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2017-07",
+          "expiration_date": "2027-06"
+        },
+        {
+          "name": "National Board Certification, Early Adolescence Science",
+          "issuing_organization": "National Board for Professional Teaching Standards",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-12",
+          "expiration_date": "2027-12"
+        },
+        {
+          "name": "Academically and Intellectually Gifted (AIG) Add-on",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Professora do Ano",
+          "awarding_body": "Eastover Ridge Middle School",
+          "date_awarded": "2024-05",
+          "description": "Escolhida pelos colegas pelo laboratório de bacia e pelos resultados de ciências do 8º ano."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Quatro visitas à vala: análise da água o ano todo no 7º ano",
+          "publisher_or_conference": "NC Science Teachers Association Annual Conference",
+          "publication_date": "2024-11",
+          "url": "",
+          "description": "Sessão sobre como conduzir um estudo de qualidade da água no pátio com alunos do fundamental II."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Discovery Place Science",
+          "role": "Voluntária de Colônia de Férias",
+          "cause": "Educação científica",
+          "start_date": "2019-06",
+          "end_date": "present",
+          "description": "Ajudo a conduzir colônias de férias práticas de ciências para crianças de 8 a 12 anos.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglês",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Espanhol",
+          "proficiency": "Conversação"
+        }
+      ]
+    }
+  }
+}

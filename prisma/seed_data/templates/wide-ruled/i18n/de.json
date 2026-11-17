@@ -1,0 +1,242 @@
+{
+  "description": "Ein ATS-sicherer, einspaltiger Lebenslauf für Lehrkräfte an Schulen in den USA, gestaltet wie ein Blatt aus dem Schulheft: Eine rote doppelte Randlinie läuft über jede Seite, die Abschnittstitel stehen rot auf blauen Linien, und deine Lehrbefähigungen folgen direkt auf das Profil.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Keisha Lawson",
+        "target_job_title": "Naturwissenschaftslehrerin, Middle School",
+        "email": "keisha.lawson.edu@email.com",
+        "phone": "(704) 555-0163",
+        "address": "Charlotte, NC",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/keishalawson-edu"
+          }
+        ]
+      },
+      "summary": "Vom National Board zertifizierte Naturwissenschaftslehrerin mit neun Jahren in den Klassen 6 bis 8, davon die letzten fünf in Klasse 7 und 8 an einer Title-I-Middle-School. Plant forschend-entdeckende Einheiten nach dem NC Standard Course of Study, bildet jede Woche Lerngruppen aus formativen Daten und führt eine PBIS-Klasse, in der 150 Schülerinnen und Schüler im Jahr die Abläufe ab der zweiten Woche beherrschen. Steigerte den Anteil der Achtklässler mit dem Ergebnis „proficient“ in der staatlichen Abschlussprüfung Naturwissenschaften in drei Jahren von 58 % auf 74 %.",
+      "experience": [
+        {
+          "job_title": "Naturwissenschaftslehrerin, Klasse 7 und 8",
+          "company_name": "Eastover Ridge Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2021-08",
+          "end_date": "present",
+          "description": "Unterricht in fünf Lerngruppen der Klassen 7 und 8 (rund 150 Schüler) an einer Title-I-Schule, an der 38 % Englisch als Zweitsprache lernen.",
+          "highlights": [
+            "Anteil „proficient“ in der EOG-Prüfung Naturwissenschaften (Klasse 8) von 2022 bis 2025 von 58 % auf 74 % gesteigert, der größte Zuwachs im Ostbezirk",
+            "Team-Teaching in zwei Inklusionsklassen mit einer Förderlehrkraft; IEP-Anpassungen in jedem Versuch",
+            "Versuchsreihe der 7. Klasse nach dem neuen Lehrplan des Bezirks neu aufgebaut, mit Laborheften und Schreiben nach Behauptung, Beleg, Begründung in jeder Einheit",
+            "Leitung der Fachgruppe Naturwissenschaften Klasse 8 (vier Lehrkräfte): gemeinsame Tests, Datenprotokolle und Förderpläne",
+            "Jedes Jahr Mentorin für zwei Berufseinsteiger im Begleitprogramm des Bezirks",
+            "Mitglied im Schulentwicklungsteam; stelle Eltern die Ergebnisse an den vierteljährlichen Lehrplanabenden vor"
+          ]
+        },
+        {
+          "job_title": "Naturwissenschaftslehrerin, Klasse 6",
+          "company_name": "Pine Hollow Middle School",
+          "location": "Gastonia, NC",
+          "start_date": "2017-08",
+          "end_date": "2021-06",
+          "description": "Unterricht in Geowissenschaften und Physik der 6. Klasse in vier Lerngruppen pro Jahr; Trainerin des Science-Olympiad-Teams der Schule.",
+          "highlights": [
+            "2020 auf Fern- und Hybridversuche umgestellt, mit Materialkisten für 120 Schüler zu Hause",
+            "Wöchentliche Förder- und Fordergruppen aus Exit-Tickets gebildet; Abstand von 15 Punkten zwischen mehrsprachigen Schülern und Mitschülern geschlossen",
+            "Erstes kompetenzbasiertes Notenbuch der Jahrgangsstufe eingeführt, später von Mathe und Englisch übernommen",
+            "Das Science-Olympiad-Team zweimal zum Landesturnier geführt"
+          ]
+        },
+        {
+          "job_title": "Kursleiterin, Sommer-Science-Camps",
+          "company_name": "Discovery Place Science",
+          "location": "Charlotte, NC",
+          "start_date": "2016-06",
+          "end_date": "2017-08",
+          "description": "Einwöchige praktische Naturwissenschafts-Camps für Gruppen von 20 Kindern von 8 bis 12 Jahren in zwei Sommern.",
+          "highlights": [
+            "Drei Camp-Programme zu Robotik, Forensik und Wetter geschrieben, die das Museum bis heute anbietet",
+            "Jede Woche sechs Betreuer aus der High School eingearbeitet und angeleitet"
+          ]
+        },
+        {
+          "job_title": "Lehramtspraktikantin, Naturwissenschaften",
+          "company_name": "Northwood Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2017-01",
+          "end_date": "2017-05",
+          "description": "Vollzeit-Unterrichtspraktikum in Biologie der 7. Klasse bei einer vom National Board zertifizierten Mentorin.",
+          "highlights": [
+            "Sechswöchige Ökologie-Einheit mit Biodiversitätserhebung auf dem Schulhof geplant und unterrichtet"
+          ]
+        },
+        {
+          "job_title": "Nachhilfelehrerin, Mathe und Naturwissenschaften",
+          "company_name": "Watauga County Schools",
+          "location": "Boone, NC",
+          "start_date": "2014-09",
+          "end_date": "2016-05",
+          "description": "Nachhilfe für kleine Gruppen der Klassen 6 bis 8 an drei Nachmittagen pro Woche während des Studiums.",
+          "highlights": [
+            "80 % der betreuten Schüler verbesserten ihre Quartalsnote um mindestens eine Stufe"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of North Carolina at Charlotte",
+          "degree_name": "Master of Education",
+          "field_of_study": "Lehrplanentwicklung und Didaktik",
+          "start_date": "2019-08",
+          "end_date": "2021-05",
+          "gpa": "GPA 3.9",
+          "description": "Aktionsforschung zu wöchentlicher formativer Gruppenbildung in Klasse 6, vorgestellt vor den Fachleitungen des Bezirks."
+        },
+        {
+          "institution_name": "Appalachian State University",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Lehramt Middle School, Naturwissenschaften und Mathematik",
+          "start_date": "2013-08",
+          "end_date": "2017-05",
+          "gpa": "GPA 3.6",
+          "description": "Lehramtsstudium für die Middle School mit Schwerpunkt Naturwissenschaften und Mathematik; Praktika an drei Schulen im Watauga County vor dem Vollzeitpraktikum."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Gewässerlabor am Schulhof",
+          "role": "Verantwortliche Lehrkraft",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-01",
+          "end_date": "2024-06",
+          "description": "Einen Entwässerungsgraben hinter der Schule zum Freiluftlabor gemacht, in dem jede 7. Klasse viermal im Jahr die Wasserqualität misst.",
+          "technologies_used": [
+            "Vernier-Sonden",
+            "Google Sheets",
+            "iNaturalist"
+          ],
+          "highlights": [
+            "Förderung von 6.500 $ von einem örtlichen Versorger für Sonden und einen Regengarten eingeworben"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Forschend-entdeckender Naturwissenschaftsunterricht, datengestützter Unterricht und inklusive Klassenführung in den Klassen 6 bis 8.",
+        "categorized": [
+          {
+            "category_name": "Unterricht",
+            "skill_list": [
+              "NC Standard Course of Study",
+              "Forschendes Lernen nach NGSS",
+              "Binnendifferenzierung",
+              "Team-Teaching",
+              "Laborsicherheit"
+            ]
+          },
+          {
+            "category_name": "Leistungsbewertung",
+            "skill_list": [
+              "Formative Diagnostik",
+              "Gemeinsame Tests",
+              "Kompetenzbasierte Bewertung",
+              "Vorbereitung auf die EOG-Prüfung"
+            ]
+          },
+          {
+            "category_name": "Klassenführung",
+            "skill_list": [
+              "PBIS",
+              "Restorative Praktiken",
+              "Förderung mehrsprachiger Schüler",
+              "IEP- und 504-Anpassungen"
+            ]
+          },
+          {
+            "category_name": "Digitale Tools",
+            "skill_list": [
+              "Canvas",
+              "PowerSchool",
+              "Google Classroom",
+              "Gizmos",
+              "Nearpod"
+            ]
+          },
+          {
+            "category_name": "Fortbildung",
+            "skill_list": [
+              "Leitung von Fachgruppen",
+              "Mentoring für Berufseinsteiger",
+              "Datenprotokolle",
+              "Lehrplanarbeit"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "North Carolina Professional Educator's License, Science (6-9)",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2017-07",
+          "expiration_date": "2027-06"
+        },
+        {
+          "name": "National Board Certification, Early Adolescence Science",
+          "issuing_organization": "National Board for Professional Teaching Standards",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-12",
+          "expiration_date": "2027-12"
+        },
+        {
+          "name": "Academically and Intellectually Gifted (AIG) Add-on",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Lehrerin des Jahres",
+          "awarding_body": "Eastover Ridge Middle School",
+          "date_awarded": "2024-05",
+          "description": "Vom Kollegium gewählt für das Gewässerlabor und die Ergebnisse der 8. Klassen."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Viermal zum Graben: Ganzjährige Wasseranalyse in Klasse 7",
+          "publisher_or_conference": "NC Science Teachers Association Annual Conference",
+          "publication_date": "2024-11",
+          "url": "",
+          "description": "Vortrag darüber, wie man mit Middle-School-Schülern eine Wasserqualitätsstudie auf dem Schulhof durchführt."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Discovery Place Science",
+          "role": "Ehrenamtliche Helferin, Sommercamps",
+          "cause": "Naturwissenschaftliche Bildung",
+          "start_date": "2019-06",
+          "end_date": "present",
+          "description": "Helfe bei praktischen Sommercamps zu Naturwissenschaften für Kinder von 8 bis 12 Jahren.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Gute Grundkenntnisse"
+        }
+      ]
+    }
+  }
+}

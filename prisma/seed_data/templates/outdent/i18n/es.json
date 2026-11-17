@@ -1,0 +1,220 @@
+{
+  "description": "Un currículum de una columna, compatible con ATS, para profesionales de RR. HH. y otros puestos de oficina en Canadá: tu nombre y cada título de sección sobresalen en el margen izquierdo, y todo lo demás empieza en un mismo borde sangrado, para que un reclutador lo lea en segundos.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Simran Dhillon, CHRL",
+        "target_job_title": "Gerente de RR. HH., Relaciones Laborales y Operaciones de RR. HH.",
+        "email": "simran.dhillon@email.com",
+        "phone": "+1 (905) 555-0148",
+        "address": "Mississauga, ON",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/simran-dhillon-chrl"
+          }
+        ]
+      },
+      "summary": "Profesional de RR. HH. con designación CHRL y 12 años en logística, salud y fabricación de alimentos en el Área Metropolitana de Toronto. Dirige un equipo de cinco personas que da servicio a 1350 empleados, sindicados y no sindicados, en tres centros de distribución. Reconocida por investigaciones justas y bien documentadas, relaciones laborales estables y procesos de RR. HH. que los supervisores realmente siguen. Habla inglés y panyabí con fluidez, y francés a nivel funcional.",
+      "experience": [
+        {
+          "job_title": "Gerente de RR. HH.",
+          "company_name": "Lakeshore Logistics",
+          "location": "Mississauga, ON",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Dirijo RR. HH. en tres centros de distribución (1350 empleados, dos unidades de negociación) y un equipo de dos HR business partners, dos coordinadores y un especialista en nóminas.",
+          "highlights": [
+            "Reduje la rotación voluntaria en los primeros 90 días del 41 % al 24 % rehaciendo la incorporación, los turnos con compañero y la publicación de horarios.",
+            "Encabecé la parte empresarial en la negociación de un convenio colectivo de cuatro años, ratificado con un 78 % de apoyo y sin huelga.",
+            "Reduje las quejas llevadas a arbitraje de 11 al año a 3 con reuniones de resolución temprana con los delegados sindicales.",
+            "Trasladé 1350 expedientes y todo el control de ausencias a Workday, cerrando 14 brechas de cumplimiento de la ESA de Ontario detectadas en una auditoría interna.",
+            "Implanté un panel mensual de personas (plantilla, horas extra, ausencias, rotación) para los gerentes de cada centro."
+          ]
+        },
+        {
+          "job_title": "HR Business Partner",
+          "company_name": "Trillium Community Health",
+          "location": "Brampton, ON",
+          "start_date": "2017-02",
+          "end_date": "2021-03",
+          "description": "Socia de RR. HH. para enfermería, profesiones sanitarias y servicios de apoyo en un hospital comunitario de 600 camas (2100 empleados, unidades de ONA y CUPE).",
+          "highlights": [
+            "Asesoré a mandos en más de 60 expedientes de disciplina y adaptación al año, sin resoluciones adversas ante el Human Rights Tribunal of Ontario.",
+            "Coordiné la reasignación de 240 empleados durante la planificación de picos de COVID-19, a diario con los sindicatos y salud laboral.",
+            "Diseñé con la WSIB un programa de reincorporación que redujo un 31 % la duración media de las bajas por accidente.",
+            "Codirigí la primera revisión de mantenimiento de equidad salarial del hospital en 180 categorías."
+          ]
+        },
+        {
+          "job_title": "Generalista de RR. HH.",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2014-05",
+          "end_date": "2017-01",
+          "description": "RR. HH. integral para una planta de procesado de alimentos de 500 personas con tres turnos.",
+          "highlights": [
+            "Contraté más de 150 puestos de producción y mantenimiento al año y creé un programa de referidos que cubrió el 35 % de las altas.",
+            "Llevé investigaciones de acoso laboral según la Occupational Health and Safety Act y formé a 40 supervisores en la política.",
+            "Apoyé al comité mixto de salud y seguridad para reducir un 27 % los accidentes registrables en dos años."
+          ]
+        },
+        {
+          "job_title": "Coordinadora de RR. HH.",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2012-09",
+          "end_date": "2014-04",
+          "description": "Administración de RR. HH., incorporación y alta en beneficios para personal de planta y de oficina.",
+          "highlights": [
+            "Rehice la acogida de nuevos empleados para tres turnos, con una versión en panyabí para el personal de línea.",
+            "Mantuve los registros de HRIS y beneficios de 500 empleados con un 99 % de exactitud en auditoría."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "York University",
+          "degree_name": "Grado en Gestión de Recursos Humanos",
+          "field_of_study": "Relaciones Laborales y de Empleo",
+          "start_date": "2008",
+          "end_date": "2012",
+          "gpa": "",
+          "description": "Cuadro de honor del decano. Asignaturas de relaciones laborales, derecho laboral y comportamiento organizacional."
+        },
+        {
+          "institution_name": "Humber College",
+          "degree_name": "Certificado en Investigaciones Laborales",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2018",
+          "gpa": "",
+          "description": "Programa vespertino a tiempo parcial, cursado mientras trabajaba como HR business partner."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Implantación de Workday RR. HH. y Ausencias",
+          "role": "Responsable de proyecto de RR. HH.",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-09",
+          "description": "Dirigí la parte de RR. HH. del paso de tres centros de expedientes en papel y hojas de cálculo a Workday Core HR y Absence.",
+          "technologies_used": [
+            "Workday",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Puesta en marcha a tiempo, con el 98 % de los empleados gestionando sus ausencias por sí mismos en tres meses."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Criterio práctico en relaciones laborales, respaldado por datos limpios y registros bien llevados.",
+        "categorized": [
+          {
+            "category_name": "Relaciones Laborales",
+            "skill_list": [
+              "Investigaciones laborales",
+              "Negociación colectiva",
+              "Gestión de quejas",
+              "Adaptación y reincorporación",
+              "Disciplina progresiva"
+            ]
+          },
+          {
+            "category_name": "Operaciones de RR. HH.",
+            "skill_list": [
+              "Ley de Normas de Empleo de Ontario",
+              "OHSA y WSIB",
+              "Equidad salarial",
+              "Incorporación",
+              "Planificación de plantilla"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "Workday",
+              "ADP Workforce Now",
+              "UKG",
+              "Excel",
+              "Power BI"
+            ]
+          },
+          {
+            "category_name": "Habilidades Interpersonales",
+            "skill_list": [
+              "Asesorar a mandos",
+              "Resolución de conflictos",
+              "Redacción clara",
+              "Calma bajo presión"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Human Resources Leader (CHRL)",
+          "issuing_organization": "Human Resources Professionals Association (HRPA)",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-06",
+          "expiration_date": ""
+        },
+        {
+          "name": "Primeros Auxilios en Salud Mental",
+          "issuing_organization": "Mental Health Commission of Canada",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": "2026-03"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Líder de Personas del Año",
+          "awarding_body": "Lakeshore Logistics",
+          "date_awarded": "2023-12",
+          "description": "Por el programa de incorporación que redujo a la mitad la rotación temprana en el centro de Mississauga."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Arreglar los primeros 90 días en un almacén sindicado",
+          "publisher_or_conference": "HRPA Annual Conference",
+          "publication_date": "2024-01",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Peel Newcomer Employment Network",
+          "role": "Asesora Voluntaria de Currículums",
+          "cause": "Empleo de personas recién llegadas",
+          "start_date": "2018",
+          "end_date": "present",
+          "description": "Reviso currículums y hago simulacros de entrevista para recién llegados a Canadá dos veces al mes.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglés",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Panyabí",
+          "proficiency": "Fluido"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "Intermedio"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Outdent",
+  "description": "A one-column, ATS-friendly resume for HR professionals and other office roles in Canada: your name and each section title hang out on the left margin, and everything else starts on one indented edge, so a recruiter can skim it in seconds.",
+  "styleIds": [
+    "ats",
+    "minimal",
+    "professional",
+    "clean"
+  ]
+}

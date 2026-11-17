@@ -1,0 +1,94 @@
+{
+  "colors": {
+    "text": {
+      "body": "#2a2f38",
+      "subtle": "#5d6572",
+      "headings": "#1c2e4a"
+    },
+    "theme": {
+      "card": "#fbf8f1",
+      "accent": "#b8402f",
+      "divider": "#d9d4c8",
+      "postmark": "#22406e",
+      "airmail_gap": "#ffffff",
+      "airmail_red": "#c0473a",
+      "stamp_paper": "#ffffff",
+      "address_line": "#b9b2a3",
+      "airmail_blue": "#22406e"
+    },
+    "background": {
+      "page": "#ffffff"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "14mm",
+      "margin_left": "16mm",
+      "margin_right": "16mm",
+      "margin_bottom": "15mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "sizes": {
+      "postmark": "25mm",
+      "card_rule": "1px",
+      "photo_width": "30mm",
+      "airmail_edge": "7px",
+      "photo_height": "37.5mm",
+      "stamp_margin": "7px",
+      "address_column": "44%",
+      "category_column": "38mm",
+      "airmail_bar_width": "26px",
+      "airmail_bar_height": "6px"
+    },
+    "margins": {
+      "below_role": "8px",
+      "between_items": "13px",
+      "below_item_title": "2px",
+      "below_section_title": "10px",
+      "item_description_top": "4px",
+      "highlight_item_bottom": "2px",
+      "skill_category_bottom": "5px"
+    },
+    "padding": {
+      "card_vertical": "18px",
+      "card_horizontal": "20px",
+      "highlights_list_left": "15px"
+    },
+    "spacing": {
+      "card_bottom": "22px",
+      "title_bar_gap": "10px",
+      "card_column_gap": "20px",
+      "address_line_gap": "5px",
+      "between_sections": "20px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10.5pt",
+      "role": "13pt",
+      "dates": "9.5pt",
+      "contact": "10pt",
+      "item_title": "11pt",
+      "page_title": "21pt",
+      "item_subtitle": "10.5pt",
+      "section_header": "13pt"
+    },
+    "font_family": {
+      "body": "'Source Sans Pro', sans-serif",
+      "headings": "'Libre Baskerville', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "name": "700",
+      "emphasis": "600",
+      "headings": "700"
+    },
+    "line_spacing": {
+      "headings": "1.25",
+      "paragraph": "1.5",
+      "address_lines": "1.35",
+      "language_item": "1.35"
+    }
+  }
+}

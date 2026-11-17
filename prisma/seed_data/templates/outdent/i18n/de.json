@@ -1,0 +1,220 @@
+{
+  "description": "Ein einspaltiger, ATS-freundlicher Lebenslauf für HR-Fachleute und andere Bürojobs in Kanada: Dein Name und jede Abschnittsüberschrift ragen in den linken Rand, alles andere beginnt an einer gemeinsamen Einrückung, sodass Recruiter ihn in Sekunden erfassen.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Simran Dhillon, CHRL",
+        "target_job_title": "HR-Managerin, Arbeitsbeziehungen und HR-Operations",
+        "email": "simran.dhillon@email.com",
+        "phone": "+1 (905) 555-0148",
+        "address": "Mississauga, ON",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/simran-dhillon-chrl"
+          }
+        ]
+      },
+      "summary": "HR-Fachfrau mit CHRL-Zertifizierung und 12 Jahren in Logistik, Gesundheitswesen und Lebensmittelindustrie im Großraum Toronto. Leitet ein fünfköpfiges Team für 1.350 gewerkschaftlich und nicht organisierte Beschäftigte an drei Verteilzentren. Bekannt für faire, gut dokumentierte Untersuchungen, stabile Beziehungen zu den Gewerkschaften und HR-Prozesse, die Vorgesetzte wirklich nutzen. Fließend Englisch und Panjabi, gutes Französisch.",
+      "experience": [
+        {
+          "job_title": "HR-Managerin",
+          "company_name": "Lakeshore Logistics",
+          "location": "Mississauga, ON",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Leite HR für drei Verteilzentren (1.350 Beschäftigte, zwei Tarifeinheiten) und ein Team aus zwei HR Business Partnern, zwei Koordinatoren und einem Payroll-Spezialisten.",
+          "highlights": [
+            "Freiwillige Fluktuation in den ersten 90 Tagen von 41 % auf 24 % gesenkt durch neues Onboarding, Patenschichten und Dienstplanveröffentlichung.",
+            "Arbeitgeberseite bei den Verhandlungen eines vierjährigen Tarifvertrags geführt, mit 78 % Zustimmung und ohne Streik angenommen.",
+            "Schlichtungsverfahren von 11 pro Jahr auf 3 gesenkt durch frühe Klärungsgespräche mit Gewerkschaftsvertretern.",
+            "1.350 Personalakten und die gesamte Abwesenheitsverwaltung in Workday überführt und 14 ESA-Lücken aus einem internen Audit geschlossen.",
+            "Monatliches People-Dashboard (Personalstand, Überstunden, Fehlzeiten, Fluktuation) für die Standortleitungen eingeführt."
+          ]
+        },
+        {
+          "job_title": "HR Business Partner",
+          "company_name": "Trillium Community Health",
+          "location": "Brampton, ON",
+          "start_date": "2017-02",
+          "end_date": "2021-03",
+          "description": "HR-Partnerin für Pflege, Gesundheitsfachberufe und Servicebereiche einer Klinik mit 600 Betten (2.100 Beschäftigte, ONA- und CUPE-Einheiten).",
+          "highlights": [
+            "Führungskräfte in über 60 Disziplinar- und Anpassungsfällen pro Jahr beraten, ohne negative Entscheidung des Human Rights Tribunal of Ontario.",
+            "Umsetzung von 240 Beschäftigten in der COVID-19-Planung koordiniert, täglich mit Gewerkschaften und Arbeitsmedizin.",
+            "Mit der WSIB ein Wiedereingliederungsprogramm aufgebaut, das die Ausfalldauer nach Unfällen um 31 % senkte.",
+            "Erste Überprüfung der Entgeltgleichheit der Klinik über 180 Stellenklassen mitgeleitet."
+          ]
+        },
+        {
+          "job_title": "HR-Generalistin",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2014-05",
+          "end_date": "2017-01",
+          "description": "Gesamte HR-Betreuung eines Lebensmittelwerks mit 500 Beschäftigten im Dreischichtbetrieb.",
+          "highlights": [
+            "Über 150 Stellen in Produktion und Instandhaltung pro Jahr besetzt, mit einem Empfehlungsprogramm für 35 % der Einstellungen.",
+            "Belästigungsuntersuchungen nach dem Occupational Health and Safety Act geführt und 40 Vorgesetzte geschult.",
+            "Den Arbeitsschutzausschuss dabei unterstützt, meldepflichtige Unfälle in zwei Jahren um 27 % zu senken."
+          ]
+        },
+        {
+          "job_title": "HR-Koordinatorin",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2012-09",
+          "end_date": "2014-04",
+          "description": "HR-Administration, Onboarding und Benefits-Anmeldung für Werk und Büro.",
+          "highlights": [
+            "Einarbeitung für drei Schichten neu aufgesetzt, mit einer Version auf Panjabi für die Linienbeschäftigten.",
+            "HRIS- und Benefits-Daten von 500 Beschäftigten mit 99 % Genauigkeit im Audit gepflegt."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "York University",
+          "degree_name": "Bachelor in Personalmanagement",
+          "field_of_study": "Arbeits- und Tarifbeziehungen",
+          "start_date": "2008",
+          "end_date": "2012",
+          "gpa": "",
+          "description": "Dean's Honour Roll. Schwerpunkte Arbeitsbeziehungen, Arbeitsrecht und Organisationsverhalten."
+        },
+        {
+          "institution_name": "Humber College",
+          "degree_name": "Zertifikat in Arbeitsplatzuntersuchungen",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2018",
+          "gpa": "",
+          "description": "Berufsbegleitendes Abendprogramm, absolviert als HR Business Partner."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Einführung von Workday HR und Abwesenheiten",
+          "role": "HR-Projektleiterin",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-09",
+          "description": "HR-Seite der Umstellung dreier Standorte von Papierakten und Tabellen auf Workday Core HR und Absence geleitet.",
+          "technologies_used": [
+            "Workday",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Termingerechter Start, nach drei Monaten stellten 98 % der Beschäftigten ihre Abwesenheiten selbst ein."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Praktisches Urteilsvermögen in Arbeitsbeziehungen, gestützt auf saubere Daten und gepflegte Akten.",
+        "categorized": [
+          {
+            "category_name": "Arbeits- und Tarifbeziehungen",
+            "skill_list": [
+              "Arbeitsplatzuntersuchungen",
+              "Tarifverhandlungen",
+              "Beschwerdemanagement",
+              "Anpassung und Wiedereingliederung",
+              "Abgestufte Disziplinarmaßnahmen"
+            ]
+          },
+          {
+            "category_name": "HR-Operations",
+            "skill_list": [
+              "Arbeitsstandardgesetz Ontario",
+              "OHSA und WSIB",
+              "Entgeltgleichheit",
+              "Onboarding",
+              "Personalplanung"
+            ]
+          },
+          {
+            "category_name": "Systeme",
+            "skill_list": [
+              "Workday",
+              "ADP Workforce Now",
+              "UKG",
+              "Excel",
+              "Power BI"
+            ]
+          },
+          {
+            "category_name": "Soft Skills",
+            "skill_list": [
+              "Führungskräfte coachen",
+              "Konfliktlösung",
+              "Klares Schreiben",
+              "Ruhe unter Druck"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Human Resources Leader (CHRL)",
+          "issuing_organization": "Human Resources Professionals Association (HRPA)",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-06",
+          "expiration_date": ""
+        },
+        {
+          "name": "Erste Hilfe für psychische Gesundheit",
+          "issuing_organization": "Mental Health Commission of Canada",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": "2026-03"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Führungskraft des Jahres",
+          "awarding_body": "Lakeshore Logistics",
+          "date_awarded": "2023-12",
+          "description": "Für das Onboarding-Programm, das die Frühfluktuation am Standort Mississauga halbierte."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Die ersten 90 Tage in einem tarifgebundenen Lager verbessern",
+          "publisher_or_conference": "HRPA Annual Conference",
+          "publication_date": "2024-01",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Peel Newcomer Employment Network",
+          "role": "Ehrenamtliche Bewerbungsberaterin",
+          "cause": "Beschäftigung für Neuankömmlinge",
+          "start_date": "2018",
+          "end_date": "present",
+          "description": "Prüfe zweimal im Monat Lebensläufe und führe Probeinterviews mit Neuankömmlingen in Kanada.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Panjabi",
+          "proficiency": "Fließend"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "Mittelstufe"
+        }
+      ]
+    }
+  }
+}

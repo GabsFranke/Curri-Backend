@@ -1,0 +1,236 @@
+{
+  "description": "Un CV a una colonna per professionisti con esperienza in Brasile che si candidano tramite portali di lavoro: il tuo impiego attuale o più recente apre l'esperienza in un riquadro colorato, e quelli precedenti seguono in modo più sobrio, così il selezionatore vede subito dove sei oggi.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rafael Moreira",
+        "target_job_title": "Coordinatore Pianificazione della Domanda",
+        "email": "rafael.moreira@email.com",
+        "phone": "+55 19 99631-4870",
+        "address": "Campinas, SP, Brazil",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rafael-moreira-scm"
+          }
+        ]
+      },
+      "summary": "Analista supply chain con sette anni di esperienza nella pianificazione della domanda e degli approvvigionamenti per beni di consumo e retail. Gestisco il ciclo mensile di S&OP di un'azienda alimentare con 1.200 SKU, ho portato l'accuratezza della previsione dal 61% al 78% e ridotto le scorte di prodotto finito di 22 giorni senza peggiorare il livello di servizio. Cerco ora il mio primo ruolo di coordinamento, alla guida di un piccolo team di pianificazione.",
+      "experience": [
+        {
+          "job_title": "Senior Demand Planning Analyst",
+          "company_name": "Sabor da Terra Alimentos",
+          "location": "Campinas, SP, Brazil",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Responsabile della previsione statistica e della demand review del processo S&OP per snack e biscotti, venduti tramite retail, ingrosso e distributori in 18 stati.",
+          "highlights": [
+            "Accuratezza della previsione (1 - WMAPE) portata dal 61% al 78% in due anni segmentando gli SKU e spostando la previsione su SAP IBP",
+            "Scorte di prodotto finito ridotte da 54 a 32 giorni di copertura, liberando circa R$ 38 milioni di capitale circolante",
+            "Conduco la riunione mensile di consenso sulla domanda con i direttori vendite, marketing e finanza",
+            "Ho creato il modello di uplift promozionale ora usato per pianificare ogni campagna trade con le tre maggiori catene",
+            "Formo e reviso il lavoro di due analisti di pianificazione e di uno stagista",
+            "Ho avviato una revisione settimanale di demand sensing sugli 80 SKU che valgono metà del fatturato, con il 40% in meno di ordini di produzione urgenti"
+          ]
+        },
+        {
+          "job_title": "Supply Planning Analyst",
+          "company_name": "Varejo Bom Preço",
+          "location": "São Paulo, SP, Brazil",
+          "start_date": "2019-08",
+          "end_date": "2022-02",
+          "description": "Pianificazione del riassortimento per 140 supermercati e due centri di distribuzione, nelle categorie drogheria alimentare e cura casa.",
+          "highlights": [
+            "Rotture di stock in negozio ridotte dal 9,5% al 5,8% ridisegnando le scorte di sicurezza per cluster di punti vendita",
+            "Automatizzata in Power BI e Python la proposta settimanale di ordini, risparmiando 12 ore di analista a settimana",
+            "Pianificati i picchi di Black Friday e Natale, con livello di servizio sopra il 96% in entrambi gli anni",
+            "Negoziati i calendari di consegna con 35 fornitori per livellare i ricevimenti nei centri di distribuzione",
+            "Guidata la revisione delle categorie che ha tolto 600 SKU a bassa rotazione dall'assortimento dei negozi più piccoli"
+          ]
+        },
+        {
+          "job_title": "Analista Logistico",
+          "company_name": "TransLog Brasil",
+          "location": "Jundiaí, SP, Brazil",
+          "start_date": "2018-01",
+          "end_date": "2019-07",
+          "description": "Indicatori di trasporto e magazzino per un operatore logistico con clienti farmaceutici e cosmetici.",
+          "highlights": [
+            "Creata la dashboard giornaliera dei KPI su consegne puntuali, costo del trasporto al chilo e produttività del picking",
+            "Supportato l'avvio di un nuovo magazzino di 18.000 m² per un cliente cosmetico",
+            "Ridotto dell'11% il costo del trasporto al chilo consolidando i carichi sulla tratta São Paulo-Rio de Janeiro",
+            "Mappato il ricevimento merci, riducendo l'attesa dei camion in banchina da 3 ore a 70 minuti",
+            "Preparata la revisione mensile del servizio con i tre clienti principali"
+          ]
+        },
+        {
+          "job_title": "Stagista in Ingegneria Gestionale",
+          "company_name": "Metalúrgica Paulista",
+          "location": "Sorocaba, SP, Brazil",
+          "start_date": "2016-07",
+          "end_date": "2017-12",
+          "description": "Pianificazione della produzione e progetti lean su una linea di componenti auto.",
+          "highlights": [
+            "Guidato un progetto SMED che ha ridotto il cambio stampo delle presse da 45 a 18 minuti",
+            "Creato in Excel il piano settimanale di produzione di due linee di presse, al posto di una lavagna cartacea",
+            "Formati 20 operatori su 5S e gestione a vista"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Fundação Getulio Vargas (FGV)",
+          "degree_name": "MBA",
+          "field_of_study": "Supply Chain Management",
+          "start_date": "2021-03",
+          "end_date": "2023-02",
+          "gpa": "",
+          "description": "Tesi sulla previsione collaborativa tra aziende alimentari e catene retail."
+        },
+        {
+          "institution_name": "Universidade Estadual de Campinas (Unicamp)",
+          "degree_name": "Laurea triennale",
+          "field_of_study": "Ingegneria Gestionale",
+          "start_date": "2013-02",
+          "end_date": "2017-12",
+          "gpa": "",
+          "description": "Membro del team Enactus; progetto finale sulla politica delle scorte di un distributore regionale, adottata dall'azienda dopo la laurea."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Avvio della pianificazione della domanda su SAP IBP",
+          "role": "Key user, pianificazione della domanda",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Passaggio della previsione statistica dai fogli di calcolo a SAP IBP in tutte le business unit.",
+          "technologies_used": [
+            "SAP IBP",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Go-live nei tempi, con previsioni per 1.200 SKU già dal primo ciclo"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Pianificatore che trasforma i dati in un piano condiviso da vendite e operations.",
+        "categorized": [
+          {
+            "category_name": "Pianificazione",
+            "skill_list": [
+              "S&OP",
+              "Previsione della domanda",
+              "Politica delle scorte",
+              "Riassortimento",
+              "Pianificazione promozionale"
+            ]
+          },
+          {
+            "category_name": "Sistemi e dati",
+            "skill_list": [
+              "SAP IBP",
+              "SAP S/4HANA",
+              "Power BI",
+              "Python (pandas)",
+              "Excel avanzato",
+              "SQL"
+            ]
+          },
+          {
+            "category_name": "Metodi",
+            "skill_list": [
+              "Lean",
+              "Six Sigma Green Belt",
+              "Previsione statistica",
+              "Analisi ABC/XYZ"
+            ]
+          },
+          {
+            "category_name": "Settori",
+            "skill_list": [
+              "Alimentare e bevande",
+              "GDO alimentare",
+              "Servizi logistici",
+              "Componenti auto"
+            ]
+          },
+          {
+            "category_name": "Soft skill",
+            "skill_list": [
+              "Conduzione di riunioni",
+              "Negoziazione",
+              "Coaching degli analisti",
+              "Reporting chiaro alla direzione"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified in Planning and Inventory Management (CPIM)",
+          "issuing_organization": "ASCM",
+          "credential_id": "CPIM-2024-58213",
+          "credential_url": "",
+          "date_obtained": "2024-06",
+          "expiration_date": "2029-06"
+        },
+        {
+          "name": "Six Sigma Green Belt",
+          "issuing_organization": "Instituto Lean Brasil",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-05",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio Eccellenza Supply Chain",
+          "awarding_body": "Sabor da Terra Alimentos",
+          "date_awarded": "2024-12",
+          "description": "Per il programma di riduzione delle scorte."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Promozioni senza rotture di stock: pianificare le campagne trade con i dati del retail",
+          "publisher_or_conference": "Fórum de Supply Chain Campinas",
+          "publication_date": "2025-05",
+          "url": "",
+          "description": "Intervento sulla condivisione dei dati di sell-out con le catene retail."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Banco de Alimentos de Campinas",
+          "role": "Pianificatore logistico volontario",
+          "cause": "Sicurezza alimentare",
+          "start_date": "2022-06",
+          "end_date": "present",
+          "description": "Pianifico i giri settimanali di raccolta dai supermercati agli enti partner.",
+          "highlights": [
+            "Aumentati di circa il 30% gli alimenti raccolti per giro"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Portoghese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Inglese",
+          "proficiency": "Avanzato"
+        },
+        {
+          "language_name": "Spagnolo",
+          "proficiency": "Intermedio"
+        }
+      ]
+    }
+  }
+}

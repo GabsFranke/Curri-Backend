@@ -1,0 +1,11 @@
+{
+  "name": "Subtree",
+  "description": "A one-column, ATS-safe resume for software, infrastructure and security engineers in the US. Each section reads like a small file tree: the title is a node and every job, project or skill group hangs off a thin branch line, so the structure shows at a glance and the text stays plain for parsers.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "tech",
+    "minimal",
+    "professional"
+  ]
+}

@@ -1,0 +1,23 @@
+.language-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--layout-spacing-contact-gap);
+  row-gap: var(--layout-margins-highlight-item-bottom);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.proficiency {
+  color: var(--colors-text-subtle);
+}
+
+.proficiency::before {
+  content: " (";
+}
+
+.proficiency::after {
+  content: ")";
+}

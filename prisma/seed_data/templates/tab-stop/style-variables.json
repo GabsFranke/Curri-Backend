@@ -1,0 +1,88 @@
+{
+  "colors": {
+    "text": {
+      "body": "#25272b",
+      "dates": "#3f4248",
+      "subtle": "#5a5f66",
+      "headings": "#1b1d21"
+    },
+    "theme": {
+      "accent": "#8a2432",
+      "divider": "#c9ccd1",
+      "tab_marker": "#8a2432",
+      "masthead_rule": "#1b1d21"
+    },
+    "background": {
+      "page": "#ffffff"
+    }
+  },
+  "layout": {
+    "page": {
+      "margin_top": "16mm",
+      "margin_left": "18mm",
+      "margin_right": "18mm",
+      "margin_bottom": "16mm",
+      "allow_item_breaks": false,
+      "allow_section_breaks": true
+    },
+    "borders": {
+      "tab_marker": "2px",
+      "section_rule": "0.75px",
+      "masthead_rule": "2px"
+    },
+    "columns": {
+      "tab_stop": "36mm"
+    },
+    "margins": {
+      "below_name": "2px",
+      "below_role": "8px",
+      "between_items": "13px",
+      "below_item_title": "2px",
+      "below_section_title": "10px",
+      "item_description_top": "4px",
+      "language_item_bottom": "4px",
+      "highlight_item_bottom": "3px",
+      "skill_category_bottom": "5px"
+    },
+    "padding": {
+      "highlights_list_left": "14px",
+      "section_title_bottom": "4px"
+    },
+    "spacing": {
+      "masthead_bottom": "18px",
+      "between_sections": "20px",
+      "contact_info_gap": "12px",
+      "key_column_right": "4mm",
+      "tab_marker_height": "7px"
+    }
+  },
+  "typography": {
+    "font_size": {
+      "body": "10pt",
+      "role": "12pt",
+      "small": "9.5pt",
+      "contact": "9.5pt",
+      "item_title": "10.5pt",
+      "key_column": "9pt",
+      "page_title": "25pt",
+      "section_header": "13.5pt"
+    },
+    "font_family": {
+      "body": "'Nunito Sans', sans-serif",
+      "headings": "'Crimson Text', serif"
+    },
+    "font_weight": {
+      "body": "400",
+      "emphasis": "700",
+      "headings": "700",
+      "key_column": "600"
+    },
+    "line_spacing": {
+      "headings": "1.2",
+      "paragraph": "1.45"
+    },
+    "letter_spacing": {
+      "section_header": "0.01em"
+    }
+  }
+}

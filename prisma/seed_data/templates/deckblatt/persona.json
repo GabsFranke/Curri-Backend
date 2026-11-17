@@ -1,0 +1,204 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Lena Brunner",
+      "target_job_title": "Senior HR Business Partner",
+      "email": "lena.brunner@email.ch",
+      "phone": "+41 79 418 62 35",
+      "address": "Zürich, Switzerland",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/lena-brunner-hr"
+        }
+      ]
+    },
+    "summary": "HR business partner with ten years in Swiss industry and insurance, today the first HR contact for three business units with 640 staff. I lead recruitment, development and change projects from the first conversation to the signed contract, and I know Swiss employment law and the work with social partners well.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "HR Business Partner",
+        "company_name": "Helvara Versicherungen AG",
+        "location": "Zürich, Switzerland",
+        "start_date": "2021-04",
+        "end_date": "Present",
+        "description": "First HR contact for the managers of three business units.",
+        "highlights": [
+          "Moved 180 roles to a new job architecture and salary bands with no grievance",
+          "Cut time to hire from 58 to 37 days with a shared interview guide",
+          "Led the consultation on a reorganisation of 90 roles with the staff committee",
+          "Coach 22 team leads on feedback and absence cases"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "HR Specialist",
+        "company_name": "Rotec Antriebe AG",
+        "location": "Winterthur, Switzerland",
+        "start_date": "2017-02",
+        "end_date": "2021-03",
+        "description": "Full HR cycle for 420 employees at two production sites.",
+        "highlights": [
+          "Built the apprenticeship programme up to 24 apprentices in four trades",
+          "Introduced yearly development reviews for all production staff",
+          "Negotiated the move to a new pension fund with the staff committee"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "HR Assistant",
+        "company_name": "Brunnmatt Logistik AG",
+        "location": "Baden, Switzerland",
+        "start_date": "2015-08",
+        "end_date": "2017-01",
+        "description": "Payroll input, contracts and work permits for 250 employees.",
+        "highlights": [
+          "Took over the work permit process for 60 cross-border commuters",
+          "Set up the digital personnel file with IT"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Commercial Apprentice",
+        "company_name": "Brunnmatt Logistik AG",
+        "location": "Baden, Switzerland",
+        "start_date": "2009-08",
+        "end_date": "2012-07",
+        "description": "Three-year commercial apprenticeship through HR, finance and sales, kept on in HR afterwards.",
+        "highlights": []
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "ZHAW Zurich University of Applied Sciences",
+        "degree_name": "Bachelor of Science",
+        "field_of_study": "Business Administration, Human Resources",
+        "start_date": "2012-09",
+        "end_date": "2015-07",
+        "gpa": "5.2",
+        "description": ""
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "KV Baden",
+        "degree_name": "Federal Vocational Baccalaureate",
+        "field_of_study": "Business and Economics",
+        "start_date": "2009-08",
+        "end_date": "2012-07",
+        "gpa": "",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Hybrid Work Policy",
+        "role": "Project lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2022-01",
+        "end_date": "2022-09",
+        "description": "Wrote and rolled out the hybrid work rules for 1,200 staff with legal and IT.",
+        "technologies_used": [
+          "SAP SuccessFactors"
+        ],
+        "highlights": []
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "category_name": "HR",
+          "skill_list": [
+            "Swiss employment law",
+            "Recruiting",
+            "Compensation",
+            "Change management"
+          ]
+        },
+        {
+          "category_name": "Systems",
+          "skill_list": [
+            "SAP SuccessFactors",
+            "Abacus",
+            "MS Office"
+          ]
+        },
+        {
+          "category_name": "Soft skills",
+          "skill_list": [
+            "Coaching",
+            "Negotiation",
+            "Moderation"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "cert-1",
+        "name": "HR-Fachfrau mit eidg. Fachausweis",
+        "issuing_organization": "HRSE",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-06",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "id": "award-1",
+        "name": "Employer Branding Award, Silver",
+        "awarding_body": "HR Swiss Awards",
+        "date_awarded": "2023-11",
+        "description": ""
+      }
+    ],
+    "publications": [
+      {
+        "id": "pub-1",
+        "title": "Apprenticeships as a Retention Tool",
+        "publisher_or_conference": "HR Today",
+        "publication_date": "2020-05",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "vol-1",
+        "organization_name": "Verein Jobstart Zürich",
+        "role": "Application Coach",
+        "cause": "Youth employment",
+        "start_date": "2018-03",
+        "end_date": "Present",
+        "description": "Coach school leavers on their first applications, two evenings a month.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "id": "lang-1",
+        "language_name": "German",
+        "proficiency": "Native"
+      },
+      {
+        "id": "lang-2",
+        "language_name": "English",
+        "proficiency": "Fluent (C1)"
+      },
+      {
+        "id": "lang-3",
+        "language_name": "French",
+        "proficiency": "Good (B2)"
+      }
+    ]
+  },
+  "photo_source": {
+    "page": "https://unsplash.com/photos/a-professional-woman-in-a-suit-smiling-confidently-LlcpQWSWPUo",
+    "image": "https://images.unsplash.com/photo-1758518727888-ffa196002e59",
+    "photographer": "Vitaly Gariev"
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "description": "Un CV semplice e adatto agli ATS nello stile tabellare tedesco, per controlling, finanza e altri ruoli d'ufficio che si candidano online: date e categorie di competenze stanno in una colonna stretta a sinistra, tutto il resto parte da un'unica tabulazione.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Julia Brandt",
+        "target_job_title": "Senior controller, costi di stabilimento e di prodotto",
+        "email": "julia.brandt@email.de",
+        "phone": "+49 711 555 0193",
+        "address": "Stuttgart, Germany",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/julia-brandt-controlling"
+          }
+        ]
+      },
+      "summary": "Controller con nove anni nell'industria, dal controllo di gestione di stabilimento al calcolo dei costi di prodotto per un business di trasmissioni da 640 milioni di euro. Preparo report mensili, budget e modelli di costo che i direttori di stabilimento usano davvero, e ho portato due stabilimenti da Excel a SAP S/4HANA e SAP Analytics Cloud. Cerco un ruolo di responsabile del controlling di stabilimento o di divisione.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Senior controller, calcolo dei costi di prodotto",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2023-07",
+          "end_date": "present",
+          "description": "Calcolo dei costi di prodotto e controlling di due stabilimenti (1.100 dipendenti) nella divisione cambi e assi elettrici.",
+          "highlights": [
+            "Responsabile del costo standard di 2.400 materiali in SAP S/4HANA CO-PC e del calcolo annuale dei costi",
+            "Creato un modello di costo per le offerte di assi elettrici: preparazione ridotta da dieci a tre giorni",
+            "Guidato l'analisi mensile degli scostamenti con la direzione; individuati 3,2 milioni di euro di risparmi su scarti e rilavorazioni nel 2024",
+            "Coordino il budget e tre forecast l'anno per entrambi gli stabilimenti con 14 responsabili di centri di costo",
+            "Introdotto lo schema di calcolo make-or-buy oggi usato per ogni acquisto oltre 250.000 euro"
+          ]
+        },
+        {
+          "id": "exp-1b",
+          "job_title": "Controller di stabilimento",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2021-04",
+          "end_date": "2023-06",
+          "description": "Controlling dello stabilimento cambi di Feuerbach, con 640 dipendenti e 95 milioni di euro di costi.",
+          "highlights": [
+            "Chiusura mensile e report di stabilimento per centri di costo, scorte e semilavorati",
+            "Ridefinite le chiavi di ripartizione con il direttore, chiudendo una lunga disputa sui costi logistici",
+            "Preparato il business case di una nuova linea di tempra (11 milioni di euro), approvato dal board nel 2022"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Controller di stabilimento",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2018-01",
+          "end_date": "2021-03",
+          "description": "Unica controller di uno stabilimento di lavorazioni meccaniche con 380 persone, fornitore dell'automotive.",
+          "highlights": [
+            "Chiusura mensile dei centri di costo, valutazione delle scorte e dei semilavorati",
+            "Introdotto un report KPI settimanale su produzione, OEE e straordinari, adottato dai tre stabilimenti del gruppo",
+            "Supportato la migrazione a SAP S/4HANA come key user CO, con casi di test e formazione di 40 utenti",
+            "Ridotte di 1,4 milioni di euro le scorte a lenta rotazione con una revisione mensile con acquisti e logistica"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Junior controller",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Reporting e contabilità per centri di costo nel controlling di gruppo.",
+          "highlights": [
+            "Preparato il report mensile di gruppo per il consiglio di gestione e il consiglio di sorveglianza",
+            "Automatizzati i report dei centri di costo con Excel e Power Query, risparmiando due giorni al mese"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Studentessa duale, Economia aziendale",
+          "company_name": "Hager Elektrowerke GmbH",
+          "location": "Ludwigsburg",
+          "start_date": "2013-10",
+          "end_date": "2016-08",
+          "description": "Corso duale di tre anni con periodi in contabilità, acquisti e controlling.",
+          "highlights": [
+            "Tesi di laurea sull'activity-based costing nel centro logistico, adottata nel budget 2017"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Hochschule Pforzheim",
+          "degree_name": "Master of Arts",
+          "field_of_study": "Controlling, finanza e contabilità",
+          "start_date": "2017-10",
+          "end_date": "2019-09",
+          "gpa": "1.6",
+          "description": "Part-time, lavorando. Tesi sui forecast rolling nelle medie imprese manifatturiere."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "DHBW Stuttgart",
+          "degree_name": "Bachelor of Arts",
+          "field_of_study": "Economia aziendale, industria",
+          "start_date": "2013-10",
+          "end_date": "2016-09",
+          "gpa": "1.8",
+          "description": "Corso duale con Hager Elektrowerke. Tesi sull'activity-based costing in logistica."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Reporting di stabilimento in SAP Analytics Cloud",
+          "role": "Project leader, controlling",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Sostituiti 30 report Excel con una story SAC alimentata da S/4HANA per entrambi gli stabilimenti.",
+          "technologies_used": [
+            "SAP Analytics Cloud",
+            "SAP S/4HANA",
+            "SAP BW/4HANA"
+          ],
+          "highlights": [
+            "Ridotto l'impegno mensile di reporting da quattro giorni a uno"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Controlling",
+            "skill_list": [
+              "Costi di prodotto",
+              "Controlling di stabilimento",
+              "Budget e forecast",
+              "Analisi degli scostamenti",
+              "Contabilità per centri di costo",
+              "Valutazione delle scorte"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Sistemi",
+            "skill_list": [
+              "SAP S/4HANA CO-PC",
+              "SAP Analytics Cloud",
+              "Power BI",
+              "Excel e Power Query"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Metodi",
+            "skill_list": [
+              "Activity-based costing",
+              "Analisi make-or-buy",
+              "Business case",
+              "Progettazione di KPI",
+              "Forecast rolling"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Standard",
+            "skill_list": [
+              "HGB",
+              "IFRS"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Controller certificata",
+          "issuing_organization": "Controller Akademie",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "c-2",
+          "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+          "issuing_organization": "SAP",
+          "credential_id": "C_TS4CO_2021",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Miglior tesi di master part-time",
+          "awarding_body": "Hochschule Pforzheim",
+          "date_awarded": "2019-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Forecast rolling nel Mittelstand: cosa funziona in reparto",
+          "publisher_or_conference": "Controller Magazin",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "IHK Region Stuttgart",
+          "role": "Esaminatrice, esami finali di impiegato industriale",
+          "cause": "Formazione professionale",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Preparo e correggo due volte l'anno la parte di controlling degli esami finali.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Tedesco",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Inglese",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "l-3",
+          "language_name": "Francese",
+          "proficiency": "Buono (B1)"
+        }
+      ]
+    }
+  }
+}

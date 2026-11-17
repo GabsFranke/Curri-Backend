@@ -1,0 +1,11 @@
+{
+  "name": "Tab Stop",
+  "description": "A plain, ATS-safe CV in the German tabular style, for finance, controlling and other office professionals applying online: dates and skill names sit in a narrow left column, and everything else starts at one tab stop beside it.",
+  "styleIds": [
+    "ats",
+    "classic",
+    "professional",
+    "clean",
+    "corporate"
+  ]
+}

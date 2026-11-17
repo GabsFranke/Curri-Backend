@@ -1,0 +1,250 @@
+{
+  "description": "Ein einspaltiger, ATS-tauglicher Lebenslauf für Software-, Infrastruktur- und Security-Engineers in den USA. Jeder Abschnitt wirkt wie ein kleiner Dateibaum: Der Titel ist ein Knoten, und jede Stelle, jedes Projekt und jede Skill-Gruppe hängt an einer feinen Linie. So erkennst du die Struktur auf einen Blick, und der Text bleibt für Bewerbermanagementsysteme einfach lesbar.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rohan Iyer",
+        "target_job_title": "Senior Backend Software Engineer",
+        "email": "rohan.iyer@email.com",
+        "phone": "+1 (206) 555-0172",
+        "address": "Seattle, WA",
+        "links": [
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rohaniyer"
+          },
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rohan-iyer-dev"
+          }
+        ]
+      },
+      "summary": "Backend-Engineer mit acht Jahren Erfahrung mit Zahlungs- und Logistikdiensten in Go und Java. Ich entwerfe APIs und Datenpipelines, die auch unter Spitzenlast schnell bleiben, betreibe sie selbst in Produktion und mache aus Rufbereitschafts-Ärger gern dauerhafte Lösungen. Ich suche eine Senior- oder Staff-Rolle in einem Plattformteam.",
+      "experience": [
+        {
+          "job_title": "Senior Software Engineer",
+          "company_name": "Tidewater Freight",
+          "location": "Seattle, WA",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Tech Lead der Frachtpreis-Plattform, ein Team aus sechs Engineers, das 40.000 Spediteuren und Verladern Angebote liefert.",
+          "highlights": [
+            "Angebotsdienst in Go auf Kubernetes neu gebaut; p99-Latenz von 900 ms auf 120 ms bei 3.000 Anfragen pro Sekunde gesenkt",
+            "Preisregeln aus einem gemeinsamen Oracle-Schema in ein ereignisgesteuertes Modell auf Kafka überführt und den wöchentlichen Release-Stopp beendet",
+            "SLOs und Error Budgets für 14 Dienste eingeführt; Alarm-Einsätze in zwei Quartalen um 45 % reduziert",
+            "AWS-Kosten der Plattform um 28 % (410.000 $ pro Jahr) gesenkt, durch passend dimensionierte Cluster und Batch-Jobs auf Spot-Instanzen",
+            "Vier Engineers gementort, zwei davon zum Senior befördert"
+          ]
+        },
+        {
+          "job_title": "Software Engineer II",
+          "company_name": "Larkspur Pay",
+          "location": "Seattle, WA",
+          "start_date": "2019-01",
+          "end_date": "2022-02",
+          "description": "Backend-Engineer im Auszahlungsteam eines Payment-Startups, das von 200 auf 2.500 Händler wuchs.",
+          "highlights": [
+            "Idempotente Auszahlungs-API in Java und Spring Boot entworfen, die im ersten Jahr 1,2 Mrd. $ bewegte",
+            "Abgleichsjobs in Python und PostgreSQL gebaut, die 3 Mio. $ an fehlerhaften Abrechnungen aufdeckten",
+            "Migration vom Monolithen auf sechs Dienste geleitet, ohne eine einzige fehlgeschlagene Auszahlung beim Umstieg",
+            "Runbooks und Alarme für die Auszahlungen geschrieben; mittlere Wiederherstellungszeit von 50 auf 12 Minuten gesenkt"
+          ]
+        },
+        {
+          "job_title": "Software Engineer",
+          "company_name": "Cascade Health Systems",
+          "location": "Portland, OR",
+          "start_date": "2016-07",
+          "end_date": "2018-12",
+          "description": "Full-Stack-Entwicklung einer Terminsoftware für 60 Kliniken.",
+          "highlights": [
+            "Terminerinnerungsdienst eingeführt, der Nichterscheinen um 18 % senkte",
+            "Integrationstests in eine Legacy-Codebasis eingebracht; Abdeckung von 22 % auf 70 % erhöht",
+            "REST-API der Klinik-App gebaut, über die 30.000 Buchungen im Monat laufen"
+          ]
+        },
+        {
+          "job_title": "Praktikant Softwareentwicklung",
+          "company_name": "Northline Logistics",
+          "location": "Tacoma, WA",
+          "start_date": "2015-06",
+          "end_date": "2015-09",
+          "description": "Sommerpraktikum im Team für Lagersysteme.",
+          "highlights": [
+            "Barcode-Prüfdienst in Java gebaut, der Kommissionierfehler in zwei Lagern um 9 % senkte"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Georgia Institute of Technology",
+          "degree_name": "Master of Science",
+          "field_of_study": "Informatik",
+          "start_date": "2019-08",
+          "end_date": "2022-05",
+          "gpa": "3.9",
+          "description": "Berufsbegleitendes Online-Studium; Schwerpunkt Computersysteme mit Kursen zu verteiltem Rechnen und Hochleistungs-Rechnerarchitektur."
+        },
+        {
+          "institution_name": "Oregon State University",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Informatik",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "3.7",
+          "description": "Kurse zu verteilten Systemen, Datenbanken und Betriebssystemen; Tutor für Datenstrukturen."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "ratelimitd",
+          "role": "Entwickler und Maintainer",
+          "project_url": "",
+          "repository_url": "https://github.com/rohaniyer/ratelimitd",
+          "start_date": "2021-05",
+          "end_date": "present",
+          "description": "Open-Source-Rate-Limiter für Go-Dienste auf Basis von Redis.",
+          "technologies_used": [
+            "Go",
+            "Redis",
+            "gRPC"
+          ],
+          "highlights": [
+            "1.900 GitHub-Sterne, in Produktion bei mindestens 12 Unternehmen"
+          ]
+        },
+        {
+          "project_name": "Kapazitätsprognose für Spediteure",
+          "role": "Backend-Lead",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-06",
+          "end_date": "2023-12",
+          "description": "Hackathon-Prototyp, der zur Produktfunktion wurde und die wöchentliche Lkw-Kapazität je Strecke vorhersagt.",
+          "technologies_used": [
+            "Python",
+            "BigQuery",
+            "Airflow"
+          ],
+          "highlights": [
+            "Steuert heute 8 % des Angebotsvolumens über dynamische Rabatte"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Backend- und Plattform-Engineer, am stärksten bei verteilten Systemen, APIs und Produktionsbetrieb.",
+        "categorized": [
+          {
+            "category_name": "Sprachen",
+            "skill_list": [
+              "Go",
+              "Java",
+              "Python",
+              "SQL",
+              "TypeScript"
+            ]
+          },
+          {
+            "category_name": "Frameworks",
+            "skill_list": [
+              "Spring Boot",
+              "gRPC",
+              "FastAPI",
+              "React"
+            ]
+          },
+          {
+            "category_name": "Cloud und Daten",
+            "skill_list": [
+              "AWS",
+              "GCP",
+              "Kubernetes",
+              "Terraform",
+              "Kafka",
+              "PostgreSQL",
+              "Redis",
+              "BigQuery"
+            ]
+          },
+          {
+            "category_name": "Observability",
+            "skill_list": [
+              "Prometheus",
+              "Grafana",
+              "OpenTelemetry",
+              "Datadog"
+            ]
+          },
+          {
+            "category_name": "Arbeitsweise",
+            "skill_list": [
+              "Systemdesign",
+              "Observability",
+              "SLOs",
+              "Code-Reviews",
+              "Mentoring"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "AWS Certified Solutions Architect, Associate",
+          "issuing_organization": "Amazon Web Services",
+          "credential_id": "AWS-SAA-7731",
+          "credential_url": "",
+          "date_obtained": "2023-04",
+          "expiration_date": "2026-04"
+        },
+        {
+          "name": "Certified Kubernetes Application Developer (CKAD)",
+          "issuing_organization": "The Linux Foundation",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Engineering Excellence Award",
+          "awarding_body": "Tidewater Freight",
+          "date_awarded": "2024-01",
+          "description": "Für den Neubau des Angebotsdienstes, ausgewählt unter 120 Engineers."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Idempotenzschlüssel in der Praxis: Lehren aus einer Auszahlungs-API",
+          "publisher_or_conference": "Seattle Go Meetup",
+          "publication_date": "2021-10",
+          "url": "",
+          "description": "Vortrag über wiederholsichere Zahlungs-APIs, später im Engineering-Blog des Unternehmens veröffentlicht."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Code the Sound",
+          "role": "Mentor",
+          "cause": "Technische Bildung",
+          "start_date": "2020-02",
+          "end_date": "present",
+          "description": "Begleite Erwachsene beim Quereinstieg in die Softwareentwicklung mit wöchentlichen Code-Reviews und Probe-Interviews.",
+          "highlights": [
+            "15 Lernende begleitet; 11 arbeiten heute als Engineers"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Englisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Tamil",
+          "proficiency": "Grundkenntnisse im Gespräch"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "description": "Un CV sur une colonne, compatible ATS, pour les enseignants du primaire et du secondaire aux États-Unis, présenté comme une feuille de cahier : une double marge rouge descend sur chaque page, les titres de rubrique sont en rouge sur des lignes bleues et vos licences suivent directement le résumé.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Keisha Lawson",
+        "target_job_title": "Professeure de sciences au collège",
+        "email": "keisha.lawson.edu@email.com",
+        "phone": "(704) 555-0163",
+        "address": "Charlotte, NC",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/keishalawson-edu"
+          }
+        ]
+      },
+      "summary": "Professeure de sciences certifiée par le National Board, avec neuf ans d'expérience de la 6e à la 8e année, dont les cinq dernières en sciences de 7e et 8e année dans un collège Title I. Conçoit des séquences d'investigation fondées sur le NC Standard Course of Study, utilise les données formatives pour regrouper les élèves chaque semaine et mène une classe PBIS où 150 élèves par an maîtrisent les routines dès la deuxième semaine. A fait passer la part des élèves de 8e année jugés compétents à l'examen de sciences de fin d'année de 58 % à 74 % en trois ans.",
+      "experience": [
+        {
+          "job_title": "Professeure de sciences, 7e et 8e année",
+          "company_name": "Eastover Ridge Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2021-08",
+          "end_date": "present",
+          "description": "J'enseigne les sciences à cinq classes de 7e et 8e année (environ 150 élèves) dans un collège Title I où 38 % des élèves apprennent l'anglais comme langue seconde.",
+          "highlights": [
+            "Taux de réussite à l'examen EOG de sciences en 8e année porté de 58 % à 74 % entre 2022 et 2025, la plus forte hausse de la zone est du district",
+            "Co-enseignement de deux classes inclusives avec une enseignante spécialisée, avec les aménagements de l'IEP intégrés à chaque TP",
+            "Refonte de la progression des TP de 7e année selon le nouveau programme de sciences du district, avec cahiers de laboratoire et rédaction affirmation, preuve, raisonnement dans chaque séquence",
+            "Animation de la communauté d'apprentissage de sciences de 8e année (quatre enseignants) : évaluations communes, protocoles de données et plans de remédiation",
+            "Tutorat de deux enseignants débutants chaque année dans le programme d'accompagnement du district",
+            "Membre de l'équipe d'amélioration de l'établissement, je présente les résultats en sciences aux familles lors des soirées trimestrielles"
+          ]
+        },
+        {
+          "job_title": "Professeure de sciences, 6e année",
+          "company_name": "Pine Hollow Middle School",
+          "location": "Gastonia, NC",
+          "start_date": "2017-08",
+          "end_date": "2021-06",
+          "description": "Enseignement des sciences de la Terre et de la physique en 6e année à quatre classes par an et entraînement de l'équipe Science Olympiad de l'établissement.",
+          "highlights": [
+            "Passage de l'équipe aux TP à distance et hybrides en 2020, avec des kits à domicile pour 120 élèves",
+            "Groupes hebdomadaires de remédiation et d'approfondissement à partir des tickets de sortie, comblant un écart de 15 points entre élèves plurilingues et leurs camarades aux évaluations",
+            "Création du premier carnet de notes par compétences du niveau, repris ensuite par les équipes de maths et d'anglais",
+            "Qualification de l'équipe Science Olympiad au tournoi de l'État à deux reprises"
+          ]
+        },
+        {
+          "job_title": "Animatrice scientifique d'été",
+          "company_name": "Discovery Place Science",
+          "location": "Charlotte, NC",
+          "start_date": "2016-06",
+          "end_date": "2017-08",
+          "description": "Animation de stages pratiques de sciences d'une semaine pour des groupes de 20 enfants de 8 à 12 ans pendant deux étés.",
+          "highlights": [
+            "Rédaction de trois programmes de stage (robotique, police scientifique, météo) toujours proposés par le musée",
+            "Formation et encadrement de six animateurs lycéens chaque semaine"
+          ]
+        },
+        {
+          "job_title": "Enseignante stagiaire, sciences",
+          "company_name": "Northwood Middle School",
+          "location": "Charlotte, NC",
+          "start_date": "2017-01",
+          "end_date": "2017-05",
+          "description": "Stage d'enseignement à temps plein en sciences de la vie en 7e année, auprès d'une tutrice certifiée par le National Board.",
+          "highlights": [
+            "Préparation et conduite d'une séquence d'écologie de six semaines, avec un inventaire de biodiversité dans la cour"
+          ]
+        },
+        {
+          "job_title": "Tutrice périscolaire, maths et sciences",
+          "company_name": "Watauga County Schools",
+          "location": "Boone, NC",
+          "start_date": "2014-09",
+          "end_date": "2016-05",
+          "description": "Soutien scolaire en petits groupes pour des élèves de 6e à 8e année trois après-midi par semaine pendant mes études.",
+          "highlights": [
+            "80 % des élèves suivis ont gagné au moins une lettre à leur note trimestrielle"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "University of North Carolina at Charlotte",
+          "degree_name": "Master en éducation",
+          "field_of_study": "Programmes et didactique",
+          "start_date": "2019-08",
+          "end_date": "2021-05",
+          "gpa": "GPA 3.9",
+          "description": "Recherche-action sur les regroupements formatifs hebdomadaires en sciences de 6e année, présentée aux référents sciences du district."
+        },
+        {
+          "institution_name": "Appalachian State University",
+          "degree_name": "Licence",
+          "field_of_study": "Enseignement au collège, sciences et mathématiques",
+          "start_date": "2013-08",
+          "end_date": "2017-05",
+          "gpa": "GPA 3.6",
+          "description": "Formation au métier d'enseignant au collège, option sciences et mathématiques ; stages dans trois collèges du comté de Watauga avant le stage à temps plein."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Labo du bassin versant",
+          "role": "Enseignante responsable",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-01",
+          "end_date": "2024-06",
+          "description": "Transformation d'un fossé de drainage derrière l'établissement en laboratoire de plein air où chaque élève de 7e année analyse la qualité de l'eau quatre fois par an.",
+          "technologies_used": [
+            "Sondes Vernier",
+            "Google Sheets",
+            "iNaturalist"
+          ],
+          "highlights": [
+            "Obtention d'une subvention de 6 500 $ d'un fournisseur d'énergie local pour des sondes et un jardin de pluie"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Enseignement des sciences par l'investigation, pédagogie guidée par les données et gestion de classe inclusive de la 6e à la 8e année.",
+        "categorized": [
+          {
+            "category_name": "Enseignement",
+            "skill_list": [
+              "NC Standard Course of Study",
+              "Investigation alignée sur les NGSS",
+              "Pédagogie différenciée",
+              "Co-enseignement",
+              "Sécurité au laboratoire"
+            ]
+          },
+          {
+            "category_name": "Évaluation",
+            "skill_list": [
+              "Évaluation formative",
+              "Évaluations communes",
+              "Notation par compétences",
+              "Préparation à l'examen EOG"
+            ]
+          },
+          {
+            "category_name": "Classe",
+            "skill_list": [
+              "PBIS",
+              "Pratiques restauratives",
+              "Accompagnement des élèves plurilingues",
+              "Aménagements IEP et 504"
+            ]
+          },
+          {
+            "category_name": "Outils numériques",
+            "skill_list": [
+              "Canvas",
+              "PowerSchool",
+              "Google Classroom",
+              "Gizmos",
+              "Nearpod"
+            ]
+          },
+          {
+            "category_name": "Développement professionnel",
+            "skill_list": [
+              "Animation de communautés d'apprentissage",
+              "Tutorat d'enseignants débutants",
+              "Protocoles de données",
+              "Conception de programmes"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "North Carolina Professional Educator's License, Science (6-9)",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2017-07",
+          "expiration_date": "2027-06"
+        },
+        {
+          "name": "National Board Certification, Early Adolescence Science",
+          "issuing_organization": "National Board for Professional Teaching Standards",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-12",
+          "expiration_date": "2027-12"
+        },
+        {
+          "name": "Academically and Intellectually Gifted (AIG) Add-on",
+          "issuing_organization": "NC Department of Public Instruction",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2020-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Enseignante de l'année",
+          "awarding_body": "Eastover Ridge Middle School",
+          "date_awarded": "2024-05",
+          "description": "Choisie par ses collègues pour le labo du bassin versant et les résultats en sciences de 8e année."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Quatre visites au fossé : analyser l'eau toute l'année en 7e année",
+          "publisher_or_conference": "NC Science Teachers Association Annual Conference",
+          "publication_date": "2024-11",
+          "url": "",
+          "description": "Atelier sur la conduite d'une étude de la qualité de l'eau dans la cour avec des collégiens."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Discovery Place Science",
+          "role": "Bénévole en stage d'été",
+          "cause": "Culture scientifique",
+          "start_date": "2019-06",
+          "end_date": "present",
+          "description": "J'aide à animer des stages d'été pratiques de sciences pour des enfants de 8 à 12 ans.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Espagnol",
+          "proficiency": "Conversation"
+        }
+      ]
+    }
+  }
+}

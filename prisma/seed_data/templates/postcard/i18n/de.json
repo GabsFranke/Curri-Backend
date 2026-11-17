@@ -1,0 +1,258 @@
+{
+  "description": "Für Gästeführerinnen, Reiseleiter und Reiseprofis, bei denen ein Foto erwartet wird: Seite eins ist die Rückseite einer Postkarte, mit deinem Profil als Nachricht, Name und Kontakt auf den Adresszeilen, deinem Foto als Briefmarke und einem Luftpostrand. Der Rest liest sich in einer ruhigen Spalte.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Prieto",
+        "target_job_title": "Staatlich geprüfte Gästeführerin und Reiseleiterin",
+        "email": "lucia.navarro@email.com",
+        "phone": "+34 655 318 207",
+        "address": "Seville, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-guide"
+          }
+        ]
+      },
+      "summary": "Von der Junta de Andalucía zugelassene Gästeführerin, seit neun Jahren auf Spanisch, Englisch, Französisch und Italienisch unterwegs. Ich leite Stadtführungen, Monumentbesuche und mehrtägige Busrundreisen durch Andalusien für Reiseveranstalter, Kreuzfahrtreedereien und private Gruppen und bringe vierzig Gäste pünktlich, sicher und neugierig vom ersten Kaffee bis zur letzten Flamencoshow.",
+      "experience": [
+        {
+          "job_title": "Reiseleiterin, Rundreisen Andalusien und Portugal",
+          "company_name": "Iberia Coach Holidays",
+          "location": "Seville, Spain",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Leitung von 7- bis 12-tägigen Busrundreisen für englisch- und französischsprachige Gruppen mit bis zu 45 Gästen, vom Ankunftstransfer bis zum Abschiedsessen.",
+          "highlights": [
+            "14 bis 16 Rundreisen pro Saison mit einer Gästebewertung von 4,9 von 5",
+            "Hotel-Check-ins, Rooming Lists, örtliche Guides und Lenkzeiten an jedem Reisetag",
+            "Córdoba-Tag nach einem Bahnstreik neu geplant, ohne verpasste Besuche oder Erstattungen"
+          ]
+        },
+        {
+          "job_title": "Gästeführerin, Monumente und Altstadt",
+          "company_name": "Sevilla Guías Oficiales",
+          "location": "Seville, Spain",
+          "start_date": "2017-04",
+          "end_date": "present",
+          "description": "Führungen durch Kathedrale und Giralda, den Real Alcázar und die Altstadt für gebuchte und spontane Gruppen in vier Sprachen.",
+          "highlights": [
+            "Rund 400 Führungen im Jahr, von Schulklassen bis zu privaten VIP-Touren",
+            "Barrierefreie Route der Genossenschaft für Gäste mit eingeschränkter Mobilität entwickelt"
+          ]
+        },
+        {
+          "job_title": "Saisonale Reiseleiterin, Italien",
+          "company_name": "Viaggi Sole Tours",
+          "location": "Florence, Italy",
+          "start_date": "2019-04",
+          "end_date": "2020-10",
+          "description": "8-tägige Rundreisen durch die Toskana und Umbrien für spanischsprachige Gruppen, mit lizenzierten örtlichen Guides an jedem Ort.",
+          "highlights": [
+            "11 Rundreisen pro Saison mit Gruppen von 30 bis 40 Gästen",
+            "Zeitfenster-Tickets für die Uffizien und die Accademia für jede Gruppe gebucht"
+          ]
+        },
+        {
+          "job_title": "Ausflugsguide für Kreuzfahrten",
+          "company_name": "Costa Sur Excursions",
+          "location": "Cádiz, Spain",
+          "start_date": "2016-05",
+          "end_date": "2019-10",
+          "description": "Halb- und Ganztagesausflüge für Kreuzfahrtgäste vom Hafen Cádiz nach Jerez, Sevilla und zu den weißen Dörfern.",
+          "highlights": [
+            "Vier Saisons lang jeden Bus vor der All-aboard-Zeit zurück am Schiff",
+            "Führungen durch Sherry-Bodegas auf Englisch und Italienisch",
+            "Sechs neue Guides in Hafenzeiten und Sicherheitsbriefings eingearbeitet"
+          ]
+        },
+        {
+          "job_title": "Mitarbeiterin Gästebetreuung",
+          "company_name": "Hotel Casa del Río",
+          "location": "Seville, Spain",
+          "start_date": "2014-06",
+          "end_date": "2016-04",
+          "description": "Rezeption und Concierge eines Stadthotels mit 90 Zimmern: Buchungen, Beschwerden, Ausflüge und Restaurants für internationale Gäste.",
+          "highlights": [
+            "Stadtführungen des Hotels verkauft, Buchungen in einem Jahr um ein Drittel gesteigert"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Escuela de Hostelería de Sevilla",
+          "degree_name": "Höhere Fachausbildung",
+          "field_of_study": "Gästeführung und Touristeninformation",
+          "start_date": "2015-09",
+          "end_date": "2017-06",
+          "gpa": "",
+          "description": "Zweijährige Berufsausbildung in Führungstechnik, andalusischer Kunstgeschichte und Gruppenleitung."
+        },
+        {
+          "institution_name": "Universidad de Sevilla",
+          "degree_name": "Bachelor",
+          "field_of_study": "Tourismus",
+          "start_date": "2010-09",
+          "end_date": "2014-06",
+          "gpa": "",
+          "description": "Abschlussarbeit über die Besucherströme im Real Alcázar."
+        },
+        {
+          "institution_name": "Università per Stranieri di Perugia",
+          "degree_name": "Erasmus-Austausch",
+          "field_of_study": "Italienisch und Kunstgeschichte",
+          "start_date": "2012-09",
+          "end_date": "2013-02",
+          "gpa": "",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Stadtrundgang Mudéjar-Sevilla",
+          "role": "Autorin und Guide",
+          "project_url": "https://sevillaguiasoficiales.es/mudejar",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-05",
+          "description": "Zweistündiger Rundgang zur Mudéjar-Architektur, heute im Angebot zweier lokaler Veranstalter.",
+          "technologies_used": [
+            "GetYourGuide",
+            "Bokun"
+          ],
+          "highlights": [
+            "In den ersten zwei Saisons von über 1.800 Gästen gebucht"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Führungen",
+            "skill_list": [
+              "Monumente und Museen",
+              "Stadtrundgänge",
+              "Busrundreisen",
+              "Landausflüge",
+              "Barrierefreie Touren"
+            ]
+          },
+          {
+            "category_name": "Reiseziele",
+            "skill_list": [
+              "Sevilla",
+              "Córdoba",
+              "Granada",
+              "Cádiz und Jerez",
+              "Ronda und die weißen Dörfer",
+              "Lissabon",
+              "Toskana"
+            ]
+          },
+          {
+            "category_name": "Organisation",
+            "skill_list": [
+              "Rooming Lists",
+              "Leistungsträger koordinieren",
+              "Zeitplanung",
+              "Umgang mit Zwischenfällen",
+              "Reisekasse"
+            ]
+          },
+          {
+            "category_name": "Werkzeuge",
+            "skill_list": [
+              "Bokun",
+              "GetYourGuide",
+              "Führungsanlagen",
+              "Google Workspace"
+            ]
+          },
+          {
+            "category_name": "Soft Skills",
+            "skill_list": [
+              "Erzählen",
+              "Ruhe unter Druck",
+              "Gruppenleitung",
+              "Interkulturelle Kommunikation"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Zulassung als Gästeführerin in Andalusien (Spanisch, Englisch, Französisch, Italienisch)",
+          "issuing_organization": "Junta de Andalucía",
+          "credential_id": "GT-SE-01284",
+          "credential_url": "",
+          "date_obtained": "2017-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Erste Hilfe und Basisreanimation",
+          "issuing_organization": "Cruz Roja Española",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-03",
+          "expiration_date": "2027-03"
+        },
+        {
+          "name": "DELF C1 Französisch",
+          "issuing_organization": "Institut français",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Guide der Saison",
+          "awarding_body": "Iberia Coach Holidays",
+          "date_awarded": "2024-11",
+          "description": "Aus 60 Reiseleitern nach Gästebewertungen ausgewählt."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Sevilla in drei Tagen: das Notizbuch einer Gästeführerin",
+          "publisher_or_conference": "Turismo de Sevilla blog",
+          "publication_date": "2023-04",
+          "url": "https://visitasevilla.es/blog/three-days",
+          "description": "Ein kurzer Reiseplan für den ersten Besuch."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundación ONCE",
+          "role": "Ehrenamtliche Gästeführerin",
+          "cause": "Barrierefreiheit",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Zweimal im Jahr Tastführungen durch die Kathedrale für blinde und sehbehinderte Menschen.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Spanisch",
+          "proficiency": "Muttersprache"
+        },
+        {
+          "language_name": "Englisch",
+          "proficiency": "C2"
+        },
+        {
+          "language_name": "Französisch",
+          "proficiency": "C1"
+        },
+        {
+          "language_name": "Italienisch",
+          "proficiency": "B2"
+        }
+      ]
+    }
+  }
+}

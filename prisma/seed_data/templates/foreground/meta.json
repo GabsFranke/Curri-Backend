@@ -1,0 +1,11 @@
+{
+  "name": "Foreground",
+  "description": "A one-column CV for experienced professionals in Brazil applying through job portals: your current or latest job opens the experience section in a tinted panel, and earlier jobs follow as quieter entries, so recruiters see where you are now first.",
+  "styleIds": [
+    "ats",
+    "modern",
+    "professional",
+    "clean",
+    "simple"
+  ]
+}

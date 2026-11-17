@@ -1,0 +1,13 @@
+<section class="cv-section">
+  <h2 class="section-title">{{section_metadata.education.title}}</h2>
+  {{#each education as |edu|}}
+    <div class="education-item row">
+      <p class="key"><span class="date">{{formatDate edu.start_date}}</span>{{#if edu.end_date}}<span class="date-to">{{cvText "to"}} {{formatDate edu.end_date}}</span>{{/if}}</p>
+      <div class="entry">
+        <h3 class="item-title inline-list"><span>{{edu.degree_name}}</span>{{#if edu.field_of_study}}<span>{{edu.field_of_study}}</span>{{/if}}</h3>
+        {{#if (or edu.institution_name edu.gpa)}}<p class="item-sub inline-list">{{#if edu.institution_name}}<span class="org">{{edu.institution_name}}</span>{{/if}}{{#if edu.gpa}}<span class="grade">{{edu.gpa}}</span>{{/if}}</p>{{/if}}
+        {{#if edu.description}}<p class="item-description">{{edu.description}}</p>{{/if}}
+      </div>
+    </div>
+  {{/each}}
+</section>

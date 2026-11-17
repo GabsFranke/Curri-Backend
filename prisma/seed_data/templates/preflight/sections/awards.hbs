@@ -1,0 +1,13 @@
+<section class="cv-section awards-section">
+  <h2 class="section-title"><span class="title-text">{{section_metadata.awards.title}}</span></h2>
+  {{#each awards as |award|}}
+  <div class="award-item item light">
+    <div class="item-head">
+      <h3 class="item-title">{{award.name}}</h3>
+      {{#if award.date_awarded}}<p class="dates"><span class="date">{{formatDate award.date_awarded}}</span></p>{{/if}}
+    </div>
+    {{#if award.awarding_body}}<p class="item-sub"><span class="org">{{award.awarding_body}}</span></p>{{/if}}
+    {{#if award.description}}<p class="item-description">{{award.description}}</p>{{/if}}
+  </div>
+  {{/each}}
+</section>

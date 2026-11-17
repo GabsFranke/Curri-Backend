@@ -1,0 +1,249 @@
+{
+  "description": "Un CV sencillo y apto para ATS en el estilo tabular alemán, para controlling, finanzas y otros perfiles de oficina que postulan en línea: las fechas y las categorías de habilidades van en una columna estrecha a la izquierda, y todo lo demás empieza en una misma tabulación.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Julia Brandt",
+        "target_job_title": "Controller sénior, costes de planta y de producto",
+        "email": "julia.brandt@email.de",
+        "phone": "+49 711 555 0193",
+        "address": "Stuttgart, Germany",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/julia-brandt-controlling"
+          }
+        ]
+      },
+      "summary": "Controller con nueve años en la industria, del control de gestión de planta al cálculo de costes de producto para un negocio de transmisiones de 640 millones de euros. Preparo informes mensuales, presupuestos y modelos de costes que los directores de planta usan de verdad, y pasé dos plantas de Excel a SAP S/4HANA y SAP Analytics Cloud. Busco un puesto de responsable de controlling de planta o de unidad de negocio.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "Controller sénior, cálculo de costes",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2023-07",
+          "end_date": "present",
+          "description": "Cálculo de costes de producto y controlling de dos plantas (1.100 empleados) en la unidad de cajas de cambio y ejes eléctricos.",
+          "highlights": [
+            "Responsable del coste estándar de 2.400 materiales en SAP S/4HANA CO-PC y de la valoración anual",
+            "Creé un modelo de costes para ofertas de ejes eléctricos que redujo su preparación de diez días a tres",
+            "Dirigí el análisis mensual de desviaciones con la dirección de planta; detecté 3,2 millones de euros de ahorro en rechazos y retrabajos en 2024",
+            "Coordino el presupuesto y tres previsiones al año para ambas plantas con 14 responsables de centros de coste",
+            "Implanté el esquema de cálculo make-or-buy que hoy se usa en toda compra de más de 250.000 euros"
+          ]
+        },
+        {
+          "id": "exp-1b",
+          "job_title": "Controller de planta",
+          "company_name": "Neckarwerk Antriebstechnik GmbH",
+          "location": "Stuttgart",
+          "start_date": "2021-04",
+          "end_date": "2023-06",
+          "description": "Controlling de la planta de cajas de cambio de Feuerbach, con 640 empleados y una base de costes de 95 millones de euros.",
+          "highlights": [
+            "Cierre mensual e informe de planta de centros de coste, existencias y producción en curso",
+            "Rehíce las claves de reparto de gastos generales con el director de planta y cerré un largo conflicto sobre costes logísticos",
+            "Preparé el business case de una nueva línea de temple (11 millones de euros), aprobado por la dirección en 2022"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Controller de planta",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2018-01",
+          "end_date": "2021-03",
+          "description": "Única controller de una planta de mecanizado de 380 personas proveedora del sector del automóvil.",
+          "highlights": [
+            "Cierre mensual de centros de coste, valoración de existencias y producción en curso",
+            "Introduje un informe semanal de KPI de producción, OEE y horas extra, adoptado por las tres plantas del grupo",
+            "Apoyé la migración a SAP S/4HANA como usuaria clave de CO: casos de prueba y formación de 40 usuarios",
+            "Reduje en 1,4 millones de euros las existencias de baja rotación con una revisión mensual con compras y logística"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Controller júnior",
+          "company_name": "Kessler Präzisionsteile AG",
+          "location": "Heilbronn",
+          "start_date": "2016-09",
+          "end_date": "2017-12",
+          "description": "Reporting y contabilidad de centros de coste en el equipo de controlling del grupo.",
+          "highlights": [
+            "Preparé el informe mensual del grupo para el comité de dirección y el consejo de supervisión",
+            "Automaticé los informes de centros de coste con Excel y Power Query, ahorrando dos días al mes"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Estudiante dual, Administración de Empresas",
+          "company_name": "Hager Elektrowerke GmbH",
+          "location": "Ludwigsburg",
+          "start_date": "2013-10",
+          "end_date": "2016-08",
+          "description": "Programa dual de tres años con prácticas en contabilidad, compras y controlling.",
+          "highlights": [
+            "Trabajo de fin de grado sobre costes por actividades en el centro logístico, aplicado en el presupuesto de 2017"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "Hochschule Pforzheim",
+          "degree_name": "Máster en Artes",
+          "field_of_study": "Controlling, Finanzas y Contabilidad",
+          "start_date": "2017-10",
+          "end_date": "2019-09",
+          "gpa": "1.6",
+          "description": "A tiempo parcial mientras trabajaba. Tesis sobre previsiones móviles en empresas industriales medianas."
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "DHBW Stuttgart",
+          "degree_name": "Grado en Artes",
+          "field_of_study": "Administración de Empresas, Industria",
+          "start_date": "2013-10",
+          "end_date": "2016-09",
+          "gpa": "1.8",
+          "description": "Programa dual con Hager Elektrowerke. Trabajo final sobre costes por actividades en logística."
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Reporting de planta en SAP Analytics Cloud",
+          "role": "Jefa de proyecto, controlling",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-02",
+          "end_date": "2023-11",
+          "description": "Sustituí 30 informes de planta en Excel por una historia de SAC alimentada desde S/4HANA para ambas plantas.",
+          "technologies_used": [
+            "SAP Analytics Cloud",
+            "SAP S/4HANA",
+            "SAP BW/4HANA"
+          ],
+          "highlights": [
+            "Reduje el trabajo mensual de reporting de cuatro días a uno"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "id": "s-1",
+            "category_name": "Controlling",
+            "skill_list": [
+              "Cálculo de costes de producto",
+              "Controlling de planta",
+              "Presupuestos y previsiones",
+              "Análisis de desviaciones",
+              "Contabilidad de centros de coste",
+              "Valoración de existencias"
+            ]
+          },
+          {
+            "id": "s-2",
+            "category_name": "Sistemas",
+            "skill_list": [
+              "SAP S/4HANA CO-PC",
+              "SAP Analytics Cloud",
+              "Power BI",
+              "Excel y Power Query"
+            ]
+          },
+          {
+            "id": "s-4",
+            "category_name": "Métodos",
+            "skill_list": [
+              "Costes por actividades",
+              "Análisis make-or-buy",
+              "Business cases",
+              "Diseño de KPI",
+              "Previsiones móviles"
+            ]
+          },
+          {
+            "id": "s-3",
+            "category_name": "Normas",
+            "skill_list": [
+              "HGB",
+              "IFRS"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "c-1",
+          "name": "Controller certificada",
+          "issuing_organization": "Controller Akademie",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-06",
+          "expiration_date": ""
+        },
+        {
+          "id": "c-2",
+          "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+          "issuing_organization": "SAP",
+          "credential_id": "C_TS4CO_2021",
+          "credential_url": "",
+          "date_obtained": "2020-11",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "a-1",
+          "name": "Mejor tesis de máster a tiempo parcial",
+          "awarding_body": "Hochschule Pforzheim",
+          "date_awarded": "2019-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "p-1",
+          "title": "Previsiones móviles en la mediana empresa: lo que funciona en planta",
+          "publisher_or_conference": "Controller Magazin",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "v-1",
+          "organization_name": "IHK Region Stuttgart",
+          "role": "Examinadora, exámenes finales de técnico administrativo industrial",
+          "cause": "Formación profesional",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Preparo y corrijo dos veces al año la parte de controlling de los exámenes finales.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "l-1",
+          "language_name": "Alemán",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "l-2",
+          "language_name": "Inglés",
+          "proficiency": "Fluido (C1)"
+        },
+        {
+          "id": "l-3",
+          "language_name": "Francés",
+          "proficiency": "Bueno (B1)"
+        }
+      ]
+    }
+  }
+}

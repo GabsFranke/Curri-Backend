@@ -1,0 +1,250 @@
+{
+  "description": "Un CV sur une colonne, compatible ATS, pour les ingénieurs logiciel, infrastructure et sécurité aux États-Unis. Chaque section se lit comme une petite arborescence de fichiers : le titre est un nœud et chaque poste, projet ou groupe de compétences se rattache à une fine ligne, pour une structure claire au premier coup d'œil et un texte simple pour les logiciels de tri.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rohan Iyer",
+        "target_job_title": "Ingénieur logiciel backend senior",
+        "email": "rohan.iyer@email.com",
+        "phone": "+1 (206) 555-0172",
+        "address": "Seattle, WA",
+        "links": [
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rohaniyer"
+          },
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rohan-iyer-dev"
+          }
+        ]
+      },
+      "summary": "Ingénieur backend avec huit ans d'expérience dans les services de paiement et de logistique en Go et Java. Je conçois des API et des pipelines de données qui restent rapides en pic de charge, j'en assure l'exploitation en production et j'aime transformer les galères d'astreinte en correctifs durables. Je cherche un poste senior ou staff dans une équipe plateforme.",
+      "experience": [
+        {
+          "job_title": "Ingénieur logiciel senior",
+          "company_name": "Tidewater Freight",
+          "location": "Seattle, WA",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Référent technique de la plateforme de tarification du fret, une équipe de six ingénieurs qui fournit des devis à 40 000 transporteurs et chargeurs.",
+          "highlights": [
+            "Refonte du service de devis en Go sur Kubernetes : latence p99 ramenée de 900 ms à 120 ms à 3 000 requêtes par seconde",
+            "Migration des règles tarifaires d'un schéma Oracle partagé vers un modèle événementiel sur Kafka, fin du gel hebdomadaire des mises en production",
+            "Mise en place de SLO et de budgets d'erreur pour 14 services ; incidents d'astreinte en baisse de 45 % en deux trimestres",
+            "Baisse de 28 % des coûts AWS de la plateforme (410 000 $ par an) en redimensionnant les clusters et en passant les traitements par lots sur instances spot",
+            "Mentorat de quatre ingénieurs, dont deux promus senior"
+          ]
+        },
+        {
+          "job_title": "Ingénieur logiciel II",
+          "company_name": "Larkspur Pay",
+          "location": "Seattle, WA",
+          "start_date": "2019-01",
+          "end_date": "2022-02",
+          "description": "Ingénieur backend dans l'équipe des versements d'une startup de paiement passée de 200 à 2 500 marchands.",
+          "highlights": [
+            "Conception de l'API de versements idempotente en Java et Spring Boot, qui a traité 1,2 Md$ la première année",
+            "Création de traitements de rapprochement en Python et PostgreSQL ayant détecté 3 M$ de règlements discordants",
+            "Pilotage de la migration d'un monolithe vers six services sans aucun versement en échec pendant la bascule",
+            "Rédaction des runbooks d'astreinte et des alertes des versements : temps moyen de rétablissement ramené de 50 à 12 minutes"
+          ]
+        },
+        {
+          "job_title": "Ingénieur logiciel",
+          "company_name": "Cascade Health Systems",
+          "location": "Portland, OR",
+          "start_date": "2016-07",
+          "end_date": "2018-12",
+          "description": "Développement full stack d'un logiciel de prise de rendez-vous utilisé par 60 cliniques.",
+          "highlights": [
+            "Lancement d'un service de rappel de rendez-vous qui a réduit les absences de 18 %",
+            "Ajout de tests d'intégration à un code historique : couverture passée de 22 % à 70 %",
+            "Développement de l'API REST de l'application mobile des cliniques, utilisée pour 30 000 réservations par mois"
+          ]
+        },
+        {
+          "job_title": "Stagiaire en ingénierie logicielle",
+          "company_name": "Northline Logistics",
+          "location": "Tacoma, WA",
+          "start_date": "2015-06",
+          "end_date": "2015-09",
+          "description": "Stage d'été dans l'équipe des systèmes d'entrepôt.",
+          "highlights": [
+            "Création en Java d'un service de contrôle des lectures de codes-barres qui a réduit de 9 % les erreurs de préparation dans deux entrepôts"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Georgia Institute of Technology",
+          "degree_name": "Master of Science",
+          "field_of_study": "Informatique",
+          "start_date": "2019-08",
+          "end_date": "2022-05",
+          "gpa": "3.9",
+          "description": "Programme en ligne à temps partiel ; spécialisation en systèmes informatiques, avec des cours de calcul distribué et d'architecture des ordinateurs haute performance."
+        },
+        {
+          "institution_name": "Oregon State University",
+          "degree_name": "Licence (Bachelor of Science)",
+          "field_of_study": "Informatique",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "3.7",
+          "description": "Cours de systèmes distribués, bases de données et systèmes d'exploitation ; assistant d'enseignement en structures de données."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "ratelimitd",
+          "role": "Créateur et mainteneur",
+          "project_url": "",
+          "repository_url": "https://github.com/rohaniyer/ratelimitd",
+          "start_date": "2021-05",
+          "end_date": "present",
+          "description": "Limiteur de débit distribué open source pour les services Go, basé sur Redis.",
+          "technologies_used": [
+            "Go",
+            "Redis",
+            "gRPC"
+          ],
+          "highlights": [
+            "1 900 étoiles sur GitHub et utilisé en production par au moins 12 entreprises"
+          ]
+        },
+        {
+          "project_name": "Prévision de capacité des transporteurs",
+          "role": "Responsable backend",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-06",
+          "end_date": "2023-12",
+          "description": "Prototype de hackathon devenu une fonction du produit qui prévoit la capacité hebdomadaire de camions par axe.",
+          "technologies_used": [
+            "Python",
+            "BigQuery",
+            "Airflow"
+          ],
+          "highlights": [
+            "Génère aujourd'hui 8 % du volume de devis grâce aux remises dynamiques"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ingénieur backend et plateforme, surtout à l'aise avec les systèmes distribués, les API et l'exploitation en production.",
+        "categorized": [
+          {
+            "category_name": "Langages",
+            "skill_list": [
+              "Go",
+              "Java",
+              "Python",
+              "SQL",
+              "TypeScript"
+            ]
+          },
+          {
+            "category_name": "Frameworks",
+            "skill_list": [
+              "Spring Boot",
+              "gRPC",
+              "FastAPI",
+              "React"
+            ]
+          },
+          {
+            "category_name": "Cloud et données",
+            "skill_list": [
+              "AWS",
+              "GCP",
+              "Kubernetes",
+              "Terraform",
+              "Kafka",
+              "PostgreSQL",
+              "Redis",
+              "BigQuery"
+            ]
+          },
+          {
+            "category_name": "Observabilité",
+            "skill_list": [
+              "Prometheus",
+              "Grafana",
+              "OpenTelemetry",
+              "Datadog"
+            ]
+          },
+          {
+            "category_name": "Pratiques",
+            "skill_list": [
+              "Conception de systèmes",
+              "Observabilité",
+              "SLO",
+              "Revue de code",
+              "Mentorat"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "AWS Certified Solutions Architect, Associate",
+          "issuing_organization": "Amazon Web Services",
+          "credential_id": "AWS-SAA-7731",
+          "credential_url": "",
+          "date_obtained": "2023-04",
+          "expiration_date": "2026-04"
+        },
+        {
+          "name": "Certified Kubernetes Application Developer (CKAD)",
+          "issuing_organization": "The Linux Foundation",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Prix d'excellence en ingénierie",
+          "awarding_body": "Tidewater Freight",
+          "date_awarded": "2024-01",
+          "description": "Pour la refonte du service de devis, choisi parmi 120 ingénieurs."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Les clés d'idempotence en pratique : leçons d'une API de versements",
+          "publisher_or_conference": "Seattle Go Meetup",
+          "publication_date": "2021-10",
+          "url": "",
+          "description": "Conférence sur les API de paiement tolérantes aux nouvelles tentatives, publiée ensuite sur le blog technique de l'entreprise."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Code the Sound",
+          "role": "Mentor",
+          "cause": "Éducation au numérique",
+          "start_date": "2020-02",
+          "end_date": "present",
+          "description": "J'accompagne des adultes en reconversion vers le développement avec des revues de code hebdomadaires et des entretiens blancs.",
+          "highlights": [
+            "15 personnes accompagnées ; 11 travaillent aujourd'hui comme ingénieurs"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Tamoul",
+          "proficiency": "Conversation"
+        }
+      ]
+    }
+  }
+}

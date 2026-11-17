@@ -1,0 +1,8 @@
+<section class="cv-section">
+  <h2 class="sec-title"><svg class="air-bar" aria-hidden="true"><rect class="air-fill" width="100%" height="100%"></rect></svg><span class="sec-name">{{section_metadata.languages.title}}</span></h2>
+  <ul class="lang-grid">
+    {{#each languages as |lang|}}
+    <li class="language-item"><span class="lang-name">{{lang.language_name}}</span>{{#if lang.proficiency}}<span class="lang-level">{{lang.proficiency}}</span>{{/if}}</li>
+    {{/each}}
+  </ul>
+</section>

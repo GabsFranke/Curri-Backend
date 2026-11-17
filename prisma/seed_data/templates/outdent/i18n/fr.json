@@ -1,0 +1,220 @@
+{
+  "description": "Un CV sur une colonne, compatible ATS, pour les professionnels des RH et d'autres postes de bureau au Canada : votre nom et chaque titre de section dépassent dans la marge de gauche, et tout le reste commence sur un même retrait, pour qu'un recruteur le parcoure en quelques secondes.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Simran Dhillon, CHRL",
+        "target_job_title": "Gestionnaire RH, relations de travail et opérations RH",
+        "email": "simran.dhillon@email.com",
+        "phone": "+1 (905) 555-0148",
+        "address": "Mississauga, ON",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/simran-dhillon-chrl"
+          }
+        ]
+      },
+      "summary": "Professionnelle des RH titulaire du CHRL, avec 12 ans en logistique, santé et transformation alimentaire dans la région du Grand Toronto. Dirige une équipe de cinq personnes au service de 1 350 employés syndiqués et non syndiqués dans trois centres de distribution. Reconnue pour des enquêtes équitables et bien documentées, des relations de travail stables et des processus RH que les superviseurs appliquent vraiment. Anglais et pendjabi courants, français fonctionnel.",
+      "experience": [
+        {
+          "job_title": "Gestionnaire RH",
+          "company_name": "Lakeshore Logistics",
+          "location": "Mississauga, ON",
+          "start_date": "2021-04",
+          "end_date": "present",
+          "description": "Je dirige les RH de trois centres de distribution (1 350 employés, deux unités de négociation) et une équipe de deux partenaires RH, deux coordonnateurs et un spécialiste de la paie.",
+          "highlights": [
+            "Réduit le roulement volontaire des 90 premiers jours de 41 % à 24 % en refondant l'accueil, le jumelage et la publication des horaires.",
+            "Mené la partie patronale dans la négociation d'une convention collective de quatre ans, ratifiée à 78 % sans arrêt de travail.",
+            "Fait passer les griefs en arbitrage de 11 par an à 3 grâce à des rencontres de règlement rapide avec les délégués syndicaux.",
+            "Transféré 1 350 dossiers et tout le suivi des absences dans Workday, en corrigeant 14 écarts de conformité à la LNE de l'Ontario relevés par un audit interne.",
+            "Instauré un tableau de bord mensuel (effectifs, heures supplémentaires, absences, roulement) pour les directeurs de site."
+          ]
+        },
+        {
+          "job_title": "Partenaire d'affaires RH",
+          "company_name": "Trillium Community Health",
+          "location": "Brampton, ON",
+          "start_date": "2017-02",
+          "end_date": "2021-03",
+          "description": "Partenaire RH des soins infirmiers, des professions paramédicales et des services de soutien d'un hôpital communautaire de 600 lits (2 100 employés, unités ONA et SCFP).",
+          "highlights": [
+            "Conseillé les gestionnaires sur plus de 60 dossiers de discipline et d'accommodement par an, sans décision défavorable du Human Rights Tribunal of Ontario.",
+            "Coordonné le redéploiement de 240 employés pendant la planification des vagues de COVID-19, chaque jour avec les syndicats et la santé au travail.",
+            "Conçu avec la WSIB un programme de retour au travail qui a réduit de 31 % la durée moyenne des arrêts pour accident.",
+            "Codirigé le premier examen du maintien de l'équité salariale de l'hôpital sur 180 catégories d'emplois."
+          ]
+        },
+        {
+          "job_title": "Généraliste RH",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2014-05",
+          "end_date": "2017-01",
+          "description": "RH complètes pour une usine de transformation alimentaire de 500 personnes en trois quarts.",
+          "highlights": [
+            "Recruté plus de 150 postes de production et d'entretien par an et créé un programme de recommandation couvrant 35 % des embauches.",
+            "Mené des enquêtes sur le harcèlement au travail selon l'Occupational Health and Safety Act et formé 40 superviseurs à la politique.",
+            "Aidé le comité mixte de santé et sécurité à réduire de 27 % les blessures enregistrables en deux ans."
+          ]
+        },
+        {
+          "job_title": "Coordonnatrice RH",
+          "company_name": "Maple Grove Foods",
+          "location": "Etobicoke, ON",
+          "start_date": "2012-09",
+          "end_date": "2014-04",
+          "description": "Administration RH, accueil et adhésion aux avantages sociaux pour le personnel d'usine et de bureau.",
+          "highlights": [
+            "Refondu l'accueil des nouveaux employés pour trois quarts, avec une version en pendjabi pour le personnel de ligne.",
+            "Tenu les dossiers SIRH et avantages sociaux de 500 employés avec 99 % d'exactitude à l'audit."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "York University",
+          "degree_name": "Baccalauréat en gestion des ressources humaines",
+          "field_of_study": "Relations d'emploi et de travail",
+          "start_date": "2008",
+          "end_date": "2012",
+          "gpa": "",
+          "description": "Tableau d'honneur du doyen. Cours en relations de travail, droit du travail et comportement organisationnel."
+        },
+        {
+          "institution_name": "Humber College",
+          "degree_name": "Certificat en enquêtes en milieu de travail",
+          "field_of_study": "",
+          "start_date": "",
+          "end_date": "2018",
+          "gpa": "",
+          "description": "Programme du soir à temps partiel, suivi en poste de partenaire RH."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Déploiement de Workday RH et Absences",
+          "role": "Chargée de projet RH",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-09",
+          "description": "Dirigé le volet RH du passage de trois sites des dossiers papier et tableurs à Workday Core HR et Absence.",
+          "technologies_used": [
+            "Workday",
+            "Excel",
+            "Power BI"
+          ],
+          "highlights": [
+            "Mise en service dans les délais, 98 % des employés gérant seuls leurs demandes d'absence en trois mois."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Un jugement pratique en relations de travail, appuyé par des données fiables et des dossiers bien tenus.",
+        "categorized": [
+          {
+            "category_name": "Relations de travail",
+            "skill_list": [
+              "Enquêtes en milieu de travail",
+              "Négociation collective",
+              "Traitement des griefs",
+              "Accommodement et retour au travail",
+              "Discipline progressive"
+            ]
+          },
+          {
+            "category_name": "Opérations RH",
+            "skill_list": [
+              "Loi sur les normes d'emploi de l'Ontario",
+              "OHSA et WSIB",
+              "Équité salariale",
+              "Accueil",
+              "Planification des effectifs"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "Workday",
+              "ADP Workforce Now",
+              "UKG",
+              "Excel",
+              "Power BI"
+            ]
+          },
+          {
+            "category_name": "Savoir-être",
+            "skill_list": [
+              "Accompagner les gestionnaires",
+              "Résolution de conflits",
+              "Rédaction claire",
+              "Calme sous pression"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Certified Human Resources Leader (CHRL)",
+          "issuing_organization": "Human Resources Professionals Association (HRPA)",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-06",
+          "expiration_date": ""
+        },
+        {
+          "name": "Premiers soins en santé mentale",
+          "issuing_organization": "Mental Health Commission of Canada",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2023-03",
+          "expiration_date": "2026-03"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Leader humain de l'année",
+          "awarding_body": "Lakeshore Logistics",
+          "date_awarded": "2023-12",
+          "description": "Pour le programme d'accueil qui a réduit de moitié le roulement précoce au site de Mississauga."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Réussir les 90 premiers jours dans un entrepôt syndiqué",
+          "publisher_or_conference": "HRPA Annual Conference",
+          "publication_date": "2024-01",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Peel Newcomer Employment Network",
+          "role": "Conseillère CV bénévole",
+          "cause": "Emploi des nouveaux arrivants",
+          "start_date": "2018",
+          "end_date": "present",
+          "description": "Je relis des CV et fais passer des entrevues simulées à des nouveaux arrivants au Canada deux fois par mois.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Pendjabi",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Intermédiaire"
+        }
+      ]
+    }
+  }
+}

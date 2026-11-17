@@ -1,0 +1,202 @@
+{
+  "description": "Para se candidatar na Alemanha, na Áustria e na Suíça com um dossiê completo. A página 1 é uma capa com uma foto grande centralizada, seu nome, a vaga que você quer, seus contatos e um breve perfil; o currículo em formato de tabela vem a partir da página 2, com as datas à esquerda e o mais recente primeiro.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lena Brunner",
+        "target_job_title": "HR Business Partner sênior",
+        "email": "lena.brunner@email.ch",
+        "phone": "+41 79 418 62 35",
+        "address": "Zürich, Switzerland",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lena-brunner-hr"
+          }
+        ]
+      },
+      "summary": "HR Business Partner com dez anos na indústria e em seguros na Suíça, hoje o primeiro contato de RH de três unidades com 640 funcionários. Conduzo recrutamento, desenvolvimento e projetos de mudança da primeira conversa ao contrato assinado, e conheço bem a legislação trabalhista suíça e o diálogo com os parceiros sociais.",
+      "experience": [
+        {
+          "id": "exp-1",
+          "job_title": "HR Business Partner",
+          "company_name": "Helvara Versicherungen AG",
+          "location": "Zürich, Switzerland",
+          "start_date": "2021-04",
+          "end_date": "Present",
+          "description": "Primeiro contato de RH dos gestores de três unidades.",
+          "highlights": [
+            "Migrei 180 cargos para uma nova estrutura de funções e faixas salariais sem contestações",
+            "Reduzi o tempo de contratação de 58 para 37 dias com um roteiro de entrevista comum",
+            "Conduzi a consulta sobre a reestruturação de 90 cargos com a comissão de funcionários",
+            "Faço coaching de 22 líderes de equipe sobre feedback e ausências"
+          ]
+        },
+        {
+          "id": "exp-2",
+          "job_title": "Especialista de RH",
+          "company_name": "Rotec Antriebe AG",
+          "location": "Winterthur, Switzerland",
+          "start_date": "2017-02",
+          "end_date": "2021-03",
+          "description": "Ciclo completo de RH para 420 funcionários em duas fábricas.",
+          "highlights": [
+            "Ampliei o programa de aprendizes para 24 pessoas em quatro ofícios",
+            "Implantei avaliações anuais de desenvolvimento para toda a produção",
+            "Negociei a troca do fundo de pensão com a comissão de funcionários"
+          ]
+        },
+        {
+          "id": "exp-3",
+          "job_title": "Assistente de RH",
+          "company_name": "Brunnmatt Logistik AG",
+          "location": "Baden, Switzerland",
+          "start_date": "2015-08",
+          "end_date": "2017-01",
+          "description": "Folha de pagamento, contratos e autorizações de trabalho para 250 funcionários.",
+          "highlights": [
+            "Assumi o processo de autorização de 60 trabalhadores fronteiriços",
+            "Criei o prontuário digital de pessoal com a TI"
+          ]
+        },
+        {
+          "id": "exp-4",
+          "job_title": "Aprendiz comercial",
+          "company_name": "Brunnmatt Logistik AG",
+          "location": "Baden, Switzerland",
+          "start_date": "2009-08",
+          "end_date": "2012-07",
+          "description": "Aprendizagem comercial de três anos em RH, finanças e vendas, efetivada no RH depois.",
+          "highlights": []
+        }
+      ],
+      "education": [
+        {
+          "id": "edu-1",
+          "institution_name": "ZHAW Zurich University of Applied Sciences",
+          "degree_name": "Bachelor of Science",
+          "field_of_study": "Administração de Empresas, Recursos Humanos",
+          "start_date": "2012-09",
+          "end_date": "2015-07",
+          "gpa": "5.2",
+          "description": ""
+        },
+        {
+          "id": "edu-2",
+          "institution_name": "KV Baden",
+          "degree_name": "Ensino Técnico Profissional Federal",
+          "field_of_study": "Economia e Serviços",
+          "start_date": "2009-08",
+          "end_date": "2012-07",
+          "gpa": "",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-1",
+          "project_name": "Política de Trabalho Híbrido",
+          "role": "Líder do projeto",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-09",
+          "description": "Escrevi e implantei as regras de trabalho híbrido para 1.200 funcionários com o jurídico e a TI.",
+          "technologies_used": [
+            "SAP SuccessFactors"
+          ],
+          "highlights": []
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "RH",
+            "skill_list": [
+              "Legislação trabalhista suíça",
+              "Recrutamento",
+              "Remuneração",
+              "Gestão de mudanças"
+            ]
+          },
+          {
+            "category_name": "Sistemas",
+            "skill_list": [
+              "SAP SuccessFactors",
+              "Abacus",
+              "MS Office"
+            ]
+          },
+          {
+            "category_name": "Habilidades comportamentais",
+            "skill_list": [
+              "Coaching",
+              "Negociação",
+              "Moderação"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "id": "cert-1",
+          "name": "HR-Fachfrau mit eidg. Fachausweis",
+          "issuing_organization": "HRSE",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2019-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "id": "award-1",
+          "name": "Employer Branding Award, prata",
+          "awarding_body": "HR Swiss Awards",
+          "date_awarded": "2023-11",
+          "description": ""
+        }
+      ],
+      "publications": [
+        {
+          "id": "pub-1",
+          "title": "A aprendizagem como ferramenta de retenção",
+          "publisher_or_conference": "HR Today",
+          "publication_date": "2020-05",
+          "url": "",
+          "description": ""
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "id": "vol-1",
+          "organization_name": "Verein Jobstart Zürich",
+          "role": "Coach de candidaturas",
+          "cause": "Emprego jovem",
+          "start_date": "2018-03",
+          "end_date": "Present",
+          "description": "Acompanho jovens que terminam a escola nas primeiras candidaturas, duas noites por mês.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "id": "lang-1",
+          "language_name": "Alemão",
+          "proficiency": "Nativo"
+        },
+        {
+          "id": "lang-2",
+          "language_name": "Inglês",
+          "proficiency": "Fluente (C1)"
+        },
+        {
+          "id": "lang-3",
+          "language_name": "Francês",
+          "proficiency": "Bom (B2)"
+        }
+      ]
+    }
+  }
+}

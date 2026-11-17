@@ -1,0 +1,202 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Tessa Rāwiri",
+      "target_job_title": "Principal Policy Advisor",
+      "email": "tessa.rawiri@email.com",
+      "phone": "+64 21 555 0147",
+      "address": "Wellington, New Zealand",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/tessa-rawiri"
+        }
+      ]
+    },
+    "summary": "Policy advisor with ten years in central and local government, from graduate intake to principal. Leads housing and regional infrastructure policy from first options to Cabinet paper, and is trusted to brief ministers and work alongside iwi, councils and industry. Known for plain-English advice, sound regulatory impact analysis and steady leadership of small cross-agency teams.",
+    "experience": [
+      {
+        "job_title": "Principal Policy Advisor",
+        "company_name": "Ministry of Regional Development",
+        "location": "Wellington",
+        "start_date": "2023-03",
+        "end_date": "present",
+        "description": "Leads the housing supply and infrastructure funding work programme, with a team of four advisors.",
+        "highlights": [
+          "Led the policy design and Cabinet paper for a $1.2B regional infrastructure fund, agreed by Cabinet in 2024",
+          "Wrote the regulatory impact statement for the funding legislation, rated as meeting the quality standard by the independent panel",
+          "Briefs the Minister and the Associate Minister fortnightly and supports them at select committee",
+          "Coaches two senior advisors stepping up to lead their own projects"
+        ]
+      },
+      {
+        "job_title": "Senior Policy Advisor",
+        "company_name": "Ministry of Regional Development",
+        "location": "Wellington",
+        "start_date": "2020-07",
+        "end_date": "2023-02",
+        "description": "Advised on regional housing and transport policy and the government's response to councils' growth plans.",
+        "highlights": [
+          "Ran engagement with 14 councils and 9 iwi on a new housing growth framework, summarising 230 submissions for decision",
+          "Built the cost-benefit model for three funding options, later reused across two agencies",
+          "Acting Manager for four months while the team lead was on leave"
+        ]
+      },
+      {
+        "job_title": "Policy Advisor",
+        "company_name": "Harbourview City Council",
+        "location": "Wellington",
+        "start_date": "2017-02",
+        "end_date": "2020-06",
+        "description": "Policy and bylaw work for the council's housing, rates and urban development committee.",
+        "highlights": [
+          "Drafted the council's submission on national urban development policy, adopted unchanged by elected members",
+          "Reviewed the residential parking bylaw, cutting complaint volumes by a third in its first year"
+        ]
+      },
+      {
+        "job_title": "Graduate Policy Advisor",
+        "company_name": "Department of Community Services",
+        "location": "Wellington",
+        "start_date": "2015-02",
+        "end_date": "2017-01",
+        "description": "Two-year graduate programme across income support and community housing policy teams.",
+        "highlights": [
+          "Prepared ministerial correspondence and Official Information Act responses within statutory timeframes",
+          "Analysed community housing waitlist data that informed a 2016 Budget bid"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Victoria University of Wellington",
+        "degree_name": "Master of Public Policy",
+        "field_of_study": "Public Policy",
+        "start_date": "2018-02",
+        "end_date": "2020-11",
+        "gpa": "",
+        "description": "Studied part time while working. Research project on funding models for regional infrastructure."
+      },
+      {
+        "institution_name": "University of Otago",
+        "degree_name": "Bachelor of Arts (Honours)",
+        "field_of_study": "Economics and Māori Studies",
+        "start_date": "2011-02",
+        "end_date": "2014-11",
+        "gpa": "First Class Honours",
+        "description": ""
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "Regional housing data dashboard",
+        "role": "Project lead",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2022-03",
+        "end_date": "2022-09",
+        "description": "Brought council consent, rental and population data into one dashboard used by ministers' offices and three agencies.",
+        "technologies_used": [
+          "R",
+          "Power BI",
+          "Stats NZ IDI"
+        ],
+        "highlights": []
+      }
+    ],
+    "skills": {
+      "summary_text": "Strong in policy design and Cabinet processes, with the data skills to test options and the relationships to land them.",
+      "categorized": [
+        {
+          "category_name": "Policy and advice",
+          "skill_list": [
+            "Policy analysis",
+            "Cabinet papers",
+            "Regulatory impact statements",
+            "Ministerial briefings",
+            "Select committee support",
+            "Legislative design"
+          ]
+        },
+        {
+          "category_name": "Engagement",
+          "skill_list": [
+            "Iwi and hapū engagement",
+            "Treaty of Waitangi principles",
+            "Local government liaison",
+            "Public consultation",
+            "Stakeholder workshops"
+          ]
+        },
+        {
+          "category_name": "Data and tools",
+          "skill_list": [
+            "Excel",
+            "R",
+            "Power BI",
+            "Stats NZ IDI",
+            "Cost-benefit analysis"
+          ]
+        },
+        {
+          "category_name": "Soft skills",
+          "skill_list": [
+            "Plain-English writing",
+            "Coaching",
+            "Facilitation",
+            "Judgement under time pressure"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Certificate in Public Sector Regulatory Practice",
+        "issuing_organization": "Government Regulatory Practice Initiative",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2021-09",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Policy Team of the Year",
+        "awarding_body": "Ministry of Regional Development",
+        "date_awarded": "2024-12",
+        "description": "For the infrastructure fund work programme."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Paying for growth: funding options for regional infrastructure",
+        "publisher_or_conference": "Policy Quarterly",
+        "publication_date": "2021-05",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Citizens Advice Bureau",
+        "role": "Volunteer Advisor",
+        "cause": "Community advice",
+        "start_date": "2019-03",
+        "end_date": "present",
+        "description": "Helps people with tenancy, benefits and consumer questions one evening a week.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "English",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "Te reo Māori",
+        "proficiency": "Intermediate"
+      }
+    ]
+  },
+  "photo": "zara-ahmed"
+}

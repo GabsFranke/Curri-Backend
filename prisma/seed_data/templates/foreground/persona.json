@@ -1,0 +1,234 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Rafael Moreira",
+      "target_job_title": "Demand Planning Coordinator",
+      "email": "rafael.moreira@email.com",
+      "phone": "+55 19 99631-4870",
+      "address": "Campinas, SP, Brazil",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/rafael-moreira-scm"
+        }
+      ]
+    },
+    "summary": "Supply chain analyst with seven years in demand and supply planning for consumer goods and retail. I run the monthly S&OP cycle for a food manufacturer with 1,200 SKUs, raised forecast accuracy from 61% to 78% and cut finished-goods inventory by 22 days without hurting service levels. Now looking for my first coordination role, leading a small planning team.",
+    "experience": [
+      {
+        "job_title": "Senior Demand Planning Analyst",
+        "company_name": "Sabor da Terra Alimentos",
+        "location": "Campinas, SP, Brazil",
+        "start_date": "2022-03",
+        "end_date": "present",
+        "description": "Own the statistical forecast and the demand review of the S&OP process for snacks and biscuits, sold through retail, wholesale and distributors in 18 states.",
+        "highlights": [
+          "Raised forecast accuracy (1 - WMAPE) from 61% to 78% in two years by segmenting SKUs and moving the forecast into SAP IBP",
+          "Cut finished-goods inventory from 54 to 32 days of cover, releasing about R$ 38 million in working capital",
+          "Run the monthly demand consensus meeting with sales, marketing and finance directors",
+          "Built the promotion uplift model now used to plan every trade campaign with the three largest retail chains",
+          "Train and review the work of two planning analysts and one intern",
+          "Set up a weekly demand sensing review for the 80 SKUs that make up half of revenue, cutting emergency production orders by 40%"
+        ]
+      },
+      {
+        "job_title": "Supply Planning Analyst",
+        "company_name": "Varejo Bom Preço",
+        "location": "São Paulo, SP, Brazil",
+        "start_date": "2019-08",
+        "end_date": "2022-02",
+        "description": "Replenishment planning for 140 supermarkets and two distribution centers, covering grocery and household categories.",
+        "highlights": [
+          "Lowered store stockouts in grocery from 9.5% to 5.8% by redesigning safety stock rules by store cluster",
+          "Automated the weekly purchase order proposal in Power BI and Python, saving 12 analyst hours a week",
+          "Planned supply for Black Friday and Christmas peaks, with service level above 96% in both years",
+          "Negotiated delivery calendars with 35 suppliers to smooth inbound volumes at the distribution centers",
+          "Led the category review that removed 600 slow-moving SKUs from the assortment of smaller stores"
+        ]
+      },
+      {
+        "job_title": "Logistics Analyst",
+        "company_name": "TransLog Brasil",
+        "location": "Jundiaí, SP, Brazil",
+        "start_date": "2018-01",
+        "end_date": "2019-07",
+        "description": "Transport and warehouse indicators for a logistics operator serving pharmaceutical and cosmetics clients.",
+        "highlights": [
+          "Built the daily KPI dashboard for on-time delivery, freight cost per kilo and picking productivity",
+          "Supported the start-up of a new 18,000 m² warehouse for a cosmetics client",
+          "Reduced freight cost per kilo by 11% by consolidating loads on the São Paulo to Rio de Janeiro route",
+          "Mapped the receiving process and cut truck waiting time at the dock from 3 hours to 70 minutes",
+          "Prepared the monthly service review with the three largest clients"
+        ]
+      },
+      {
+        "job_title": "Production Engineering Intern",
+        "company_name": "Metalúrgica Paulista",
+        "location": "Sorocaba, SP, Brazil",
+        "start_date": "2016-07",
+        "end_date": "2017-12",
+        "description": "Production planning and lean projects on a line of auto parts.",
+        "highlights": [
+          "Ran a SMED project that cut press changeover time from 45 to 18 minutes",
+          "Built the weekly production plan for two press lines in Excel, replacing a paper board",
+          "Trained 20 operators in 5S and visual management"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution_name": "Fundação Getulio Vargas (FGV)",
+        "degree_name": "MBA",
+        "field_of_study": "Supply Chain Management",
+        "start_date": "2021-03",
+        "end_date": "2023-02",
+        "gpa": "",
+        "description": "Final paper on collaborative forecasting between food manufacturers and retail chains."
+      },
+      {
+        "institution_name": "Universidade Estadual de Campinas (Unicamp)",
+        "degree_name": "Bachelor's degree",
+        "field_of_study": "Production Engineering",
+        "start_date": "2013-02",
+        "end_date": "2017-12",
+        "gpa": "",
+        "description": "Member of the Enactus team; final project on inventory policy for a regional distributor, adopted by the company after graduation."
+      }
+    ],
+    "projects": [
+      {
+        "project_name": "SAP IBP demand planning roll-out",
+        "role": "Key user, demand planning",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Moved the statistical forecast from spreadsheets into SAP IBP for all business units.",
+        "technologies_used": [
+          "SAP IBP",
+          "Excel",
+          "Power BI"
+        ],
+        "highlights": [
+          "Went live on time, with forecasts for 1,200 SKUs in the first cycle"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "Planner who turns data into a plan sales and operations both sign up to.",
+      "categorized": [
+        {
+          "category_name": "Planning",
+          "skill_list": [
+            "S&OP",
+            "Demand forecasting",
+            "Inventory policy",
+            "Replenishment",
+            "Promotion planning"
+          ]
+        },
+        {
+          "category_name": "Systems and data",
+          "skill_list": [
+            "SAP IBP",
+            "SAP S/4HANA",
+            "Power BI",
+            "Python (pandas)",
+            "Advanced Excel",
+            "SQL"
+          ]
+        },
+        {
+          "category_name": "Methods",
+          "skill_list": [
+            "Lean",
+            "Six Sigma Green Belt",
+            "Statistical forecasting",
+            "ABC/XYZ analysis"
+          ]
+        },
+        {
+          "category_name": "Industries",
+          "skill_list": [
+            "Food and beverages",
+            "Grocery retail",
+            "Logistics services",
+            "Auto parts"
+          ]
+        },
+        {
+          "category_name": "Soft skills",
+          "skill_list": [
+            "Meeting facilitation",
+            "Negotiation",
+            "Coaching analysts",
+            "Clear reporting to directors"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "name": "Certified in Planning and Inventory Management (CPIM)",
+        "issuing_organization": "ASCM",
+        "credential_id": "CPIM-2024-58213",
+        "credential_url": "",
+        "date_obtained": "2024-06",
+        "expiration_date": "2029-06"
+      },
+      {
+        "name": "Six Sigma Green Belt",
+        "issuing_organization": "Instituto Lean Brasil",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2019-05",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "name": "Supply Chain Excellence Award",
+        "awarding_body": "Sabor da Terra Alimentos",
+        "date_awarded": "2024-12",
+        "description": "For the inventory reduction program."
+      }
+    ],
+    "publications": [
+      {
+        "title": "Promotions without stockouts: planning trade campaigns with retail data",
+        "publisher_or_conference": "Fórum de Supply Chain Campinas",
+        "publication_date": "2025-05",
+        "url": "",
+        "description": "Talk on sharing sell-out data with retail chains."
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "organization_name": "Banco de Alimentos de Campinas",
+        "role": "Volunteer logistics planner",
+        "cause": "Food security",
+        "start_date": "2022-06",
+        "end_date": "present",
+        "description": "Plan weekly collection routes from supermarkets to partner charities.",
+        "highlights": [
+          "Raised the food collected per route by about 30%"
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "language_name": "Portuguese",
+        "proficiency": "Native"
+      },
+      {
+        "language_name": "English",
+        "proficiency": "Advanced"
+      },
+      {
+        "language_name": "Spanish",
+        "proficiency": "Intermediate"
+      }
+    ]
+  },
+  "photo": "lucas-oliveira"
+}

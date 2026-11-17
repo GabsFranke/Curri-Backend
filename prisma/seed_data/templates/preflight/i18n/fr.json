@@ -1,0 +1,252 @@
+{
+  "description": "Pour les pilotes de ligne, d'officier pilote de ligne à commandant de bord. Licences et qualifications, heures de vol et niveaux de langue ouvrent le CV en trois panneaux encadrés côte à côte : le recruteur les vérifie d'un coup d'œil avant de lire un parcours net sur une colonne.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Ciarán Doyle",
+        "target_job_title": "Officier pilote de ligne senior, famille A320",
+        "email": "ciaran.doyle@email.com",
+        "phone": "+353 87 555 0193",
+        "address": "Swords, Co. Dublin",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ciaran-doyle-pilot"
+          }
+        ]
+      },
+      "summary": "Officier pilote de ligne senior totalisant 6 400 heures, dont 4 900 sur la famille A320, en court et moyen-courrier depuis Dublin, Cork et des bases européennes saisonnières. Instructeur en ligne depuis 2023, avec un parcours sans faute en contrôles en ligne et au simulateur et un style calme et rigoureux dans le poste. Titulaire d'une ATPL EASA sans restriction avec les qualifications A320 et A321neo, d'un certificat médical de classe 1 valide et de l'anglais OACI niveau 6, prêt pour un passage commandant de bord ou vers le long-courrier.",
+      "experience": [
+        {
+          "job_title": "Officier pilote de ligne senior, instructeur en ligne",
+          "company_name": "Emerald Skies Airlines",
+          "location": "Dublin",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Exploitation A320 et A321neo sur un réseau court et moyen-courrier de 70 lignes en Europe et en Afrique du Nord, jusqu'à quatre étapes par jour.",
+          "highlights": [
+            "Forme en ligne les nouveaux copilotes, de la qualification de type au contrôle final ; 26 stagiaires lâchés en ligne depuis 2023.",
+            "Pilote non en fonction lors de la première saison d'hiver de l'A321neo à Innsbruck et Chambéry, et co-rédacteur des briefings terrain.",
+            "Représentant des pilotes de la base pour la stabilité des plannings, avec le contrôle équipages, sur les réserves et les rapports de fatigue.",
+            "Membre du groupe d'action sécurité de la base ; a proposé la modification de la check-list d'escale qui a réduit d'un tiers les chiffres carburant tardifs."
+          ]
+        },
+        {
+          "job_title": "Officier pilote de ligne, A320",
+          "company_name": "Celtic Regional Air",
+          "location": "Cork",
+          "start_date": "2016-05",
+          "end_date": "2021-02",
+          "description": "Copilote A320 sur vols réguliers et charters depuis Cork et Shannon, avec des bases d'été à Faro et Palma.",
+          "highlights": [
+            "3 300 heures sur type sans événement notifiable imputable à l'équipage.",
+            "Promu officier pilote de ligne senior en 2019, en vol avec des commandants récemment promus.",
+            "Animateur CRM bénévole lors du stage de maintien annuel, 2019 et 2020.",
+            "A participé au premier déploiement de l'EFB à la base de Cork, en testant l'application de performances et en formant les collègues avant la mise en service."
+          ]
+        },
+        {
+          "job_title": "Officier pilote de ligne, ATR 72",
+          "company_name": "Westlink Aviation",
+          "location": "Galway",
+          "start_date": "2013-09",
+          "end_date": "2016-04",
+          "description": "Copilote turbopropulseur sur lignes intérieures et régionales britanniques, souvent sur pistes courtes et par météo atlantique.",
+          "highlights": [
+            "1 250 heures sur ATR 72-600, la plupart en hiver par vent de travers et en conditions givrantes.",
+            "A tenu à jour les amendements du manuel d'exploitation en tant que référent documentation des pilotes.",
+            "Formation chaque saison aux opérations hivernales, au dégivrage et aux pistes contaminées, sans approche non stabilisée enregistrée."
+          ]
+        },
+        {
+          "job_title": "Instructeur de vol",
+          "company_name": "Shannon Flight Academy",
+          "location": "Shannon",
+          "start_date": "2012-04",
+          "end_date": "2013-08",
+          "description": "A formé des élèves PPL et qualification de vol de nuit sur Cessna 172 et Piper Seneca tout en accumulant des heures.",
+          "highlights": [
+            "A lâché 18 élèves en solo et présenté 9 élèves à l'examen pratique PPL, tous reçus du premier coup.",
+            "A accumulé 950 heures d'instruction et de multimoteur, dont du vol de nuit et aux instruments en hiver irlandais."
+          ]
+        },
+        {
+          "job_title": "Assistant opérations aériennes",
+          "company_name": "Celtic Regional Air",
+          "location": "Shannon",
+          "start_date": "2010-06",
+          "end_date": "2010-09",
+          "description": "Poste d'été au centre de contrôle des opérations avant la formation de pilote : préparation des dossiers équipage et suivi des mouvements avions.",
+          "highlights": [
+            "A appris comment la régulation, le planning équipages et la maintenance travaillent ensemble sur un programme régional chargé."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Shannon Flight Academy",
+          "degree_name": "Formation ATPL intégrée",
+          "field_of_study": "ATPL théorique, CPL, ME/IR, MCC",
+          "start_date": "2010-09",
+          "end_date": "2012-03",
+          "gpa": "ATPL theory average 94%",
+          "description": "Les 13 examens théoriques ATPL réussis du premier coup."
+        },
+        {
+          "institution_name": "University College Dublin",
+          "degree_name": "Licence",
+          "field_of_study": "Physique",
+          "start_date": "2006-09",
+          "end_date": "2010-06",
+          "gpa": "2.1",
+          "description": "Projet de fin d'études sur la modélisation des turbulences de sillage en approches parallèles rapprochées."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Dossier de briefing pour l'hiver alpin",
+          "role": "Co-auteur",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-09",
+          "end_date": "2023-12",
+          "description": "A rédigé avec le service formation le dossier de briefing de la première saison de ski de la compagnie vers Innsbruck et Chambéry.",
+          "technologies_used": [
+            "EFB",
+            "Lido mPilot"
+          ],
+          "highlights": [
+            "Adopté dans trois bases pour les hivers 2023 et 2024."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Temps de vol",
+            "skill_list": [
+              "Total 6 400 h",
+              "Famille A320 4 900 h",
+              "ATR 72 1 250 h",
+              "CDB 380 h",
+              "Multipilote 6 150 h"
+            ]
+          },
+          {
+            "category_name": "Aéronefs",
+            "skill_list": [
+              "A320",
+              "A321neo",
+              "ATR 72-600",
+              "Cessna 172",
+              "Piper Seneca"
+            ]
+          },
+          {
+            "category_name": "Exploitation",
+            "skill_list": [
+              "CAT IIIA",
+              "RNP AR",
+              "Notions d'ETOPS",
+              "Approche à forte pente"
+            ]
+          },
+          {
+            "category_name": "Formation",
+            "skill_list": [
+              "Instruction en ligne (LTFO)",
+              "Animation CRM",
+              "Instruction PPL et vol de nuit"
+            ]
+          },
+          {
+            "category_name": "Systèmes",
+            "skill_list": [
+              "EFB et Lido mPilot",
+              "Performances Flysmart",
+              "ACARS",
+              "Logiciels de planning équipages"
+            ]
+          },
+          {
+            "category_name": "Savoir-être",
+            "skill_list": [
+              "Gestion des ressources de l'équipage",
+              "Instruction en ligne",
+              "Calme sous pression"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "ATPL(A) EASA, sans restriction",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "IE.FCL.ATPL.40218",
+          "credential_url": "",
+          "date_obtained": "2016-11",
+          "expiration_date": ""
+        },
+        {
+          "name": "Qualification de type A320, IR",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": "2027-04"
+        },
+        {
+          "name": "Certificat médical de classe 1",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2026-08",
+          "expiration_date": "2027-08"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Félicitations du commandant",
+          "awarding_body": "Emerald Skies Airlines",
+          "date_awarded": "2024-02",
+          "description": "Pour la coordination de l'équipage lors d'un déroutement avec une urgence médicale à bord."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Briefing pour l'hiver alpin",
+          "publisher_or_conference": "Irish Pilots' Association Journal",
+          "publication_date": "2024-10",
+          "url": "",
+          "description": "Leçons de deux hivers sur des aéroports de montagne."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Young Aviators Ireland",
+          "role": "Mentor d'orientation",
+          "cause": "Éducation",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Accompagne des lycéens qui envisagent de devenir pilote et intervient lors des forums des métiers.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Anglais",
+          "proficiency": "Langue maternelle, OACI niveau 6"
+        },
+        {
+          "language_name": "Irlandais",
+          "proficiency": "Courant"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "Conversation (B1)"
+        }
+      ]
+    }
+  }
+}

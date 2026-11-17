@@ -1,0 +1,247 @@
+{
+  "cv": {
+    "about_me": {
+      "full_name": "Julia Brandt",
+      "target_job_title": "Senior Controller, Plant and Product Costing",
+      "email": "julia.brandt@email.de",
+      "phone": "+49 711 555 0193",
+      "address": "Stuttgart, Germany",
+      "links": [
+        {
+          "key": "LinkedIn",
+          "value": "https://linkedin.com/in/julia-brandt-controlling"
+        }
+      ]
+    },
+    "summary": "Controller with nine years in manufacturing, from plant controlling to product costing for a 640-million-euro drive technology business. I build the monthly reporting, budgets and cost models that plant managers actually use, and I moved two plants from Excel to SAP S/4HANA and SAP Analytics Cloud. Looking for a lead role in plant or business unit controlling.",
+    "experience": [
+      {
+        "id": "exp-1",
+        "job_title": "Senior Controller, Product Costing",
+        "company_name": "Neckarwerk Antriebstechnik GmbH",
+        "location": "Stuttgart",
+        "start_date": "2023-07",
+        "end_date": "present",
+        "description": "Product costing and plant controlling for two plants (1,100 staff) in the gearbox and e-axle business unit.",
+        "highlights": [
+          "Own the standard cost calculation for 2,400 materials in SAP S/4HANA CO-PC and the yearly cost estimate run",
+          "Built a quote costing model for e-axle tenders that cut quote preparation from ten days to three",
+          "Led the monthly variance analysis with plant management; found 3.2 million euros of scrap and rework savings in 2024",
+          "Coordinate the budget and three forecasts a year for both plants with 14 cost centre managers",
+          "Set up the make-or-buy calculation scheme now used for every sourcing decision above 250,000 euros"
+        ]
+      },
+      {
+        "id": "exp-1b",
+        "job_title": "Plant Controller",
+        "company_name": "Neckarwerk Antriebstechnik GmbH",
+        "location": "Stuttgart",
+        "start_date": "2021-04",
+        "end_date": "2023-06",
+        "description": "Plant controlling for the Feuerbach gearbox plant with 640 staff and a cost base of 95 million euros.",
+        "highlights": [
+          "Ran the monthly closing and the plant report for cost centres, inventory and work in progress",
+          "Rebuilt the overhead allocation keys with the plant manager, ending a long dispute over logistics costs",
+          "Prepared the business case for a new hardening line (11 million euros), approved by the board in 2022"
+        ]
+      },
+      {
+        "id": "exp-2",
+        "job_title": "Plant Controller",
+        "company_name": "Kessler Präzisionsteile AG",
+        "location": "Heilbronn",
+        "start_date": "2018-01",
+        "end_date": "2021-03",
+        "description": "Sole controller of a 380-person machining plant supplying the automotive industry.",
+        "highlights": [
+          "Ran month-end closing for cost centres, inventory valuation and work in progress",
+          "Introduced a weekly KPI report for output, OEE and overtime, adopted by all three plants of the group",
+          "Supported the SAP S/4HANA migration as key user for CO, writing test cases and training 40 users",
+          "Reduced slow-moving inventory by 1.4 million euros through a monthly review with purchasing and logistics"
+        ]
+      },
+      {
+        "id": "exp-3",
+        "job_title": "Junior Controller",
+        "company_name": "Kessler Präzisionsteile AG",
+        "location": "Heilbronn",
+        "start_date": "2016-09",
+        "end_date": "2017-12",
+        "description": "Reporting and cost centre accounting in the group controlling team.",
+        "highlights": [
+          "Prepared the monthly group report for the management board and the supervisory board",
+          "Automated the cost centre reports in Excel and Power Query, saving two days a month"
+        ]
+      },
+      {
+        "id": "exp-4",
+        "job_title": "Dual Student, Business Administration",
+        "company_name": "Hager Elektrowerke GmbH",
+        "location": "Ludwigsburg",
+        "start_date": "2013-10",
+        "end_date": "2016-08",
+        "description": "Three-year dual study programme with placements in accounting, purchasing and controlling.",
+        "highlights": [
+          "Bachelor thesis on activity-based costing for the logistics centre, adopted for the 2017 budget"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "id": "edu-1",
+        "institution_name": "Hochschule Pforzheim",
+        "degree_name": "Master of Arts",
+        "field_of_study": "Controlling, Finance and Accounting",
+        "start_date": "2017-10",
+        "end_date": "2019-09",
+        "gpa": "1.6",
+        "description": "Part-time while working. Thesis on rolling forecasts in mid-sized manufacturers."
+      },
+      {
+        "id": "edu-2",
+        "institution_name": "DHBW Stuttgart",
+        "degree_name": "Bachelor of Arts",
+        "field_of_study": "Business Administration, Industry",
+        "start_date": "2013-10",
+        "end_date": "2016-09",
+        "gpa": "1.8",
+        "description": "Dual study programme with Hager Elektrowerke. Thesis on activity-based costing in logistics."
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-1",
+        "project_name": "Plant reporting in SAP Analytics Cloud",
+        "role": "Project lead, controlling",
+        "project_url": "",
+        "repository_url": "",
+        "start_date": "2023-02",
+        "end_date": "2023-11",
+        "description": "Replaced 30 Excel plant reports with one SAC story fed from S/4HANA for both plants.",
+        "technologies_used": [
+          "SAP Analytics Cloud",
+          "SAP S/4HANA",
+          "SAP BW/4HANA"
+        ],
+        "highlights": [
+          "Cut the monthly reporting effort from four days to one"
+        ]
+      }
+    ],
+    "skills": {
+      "summary_text": "",
+      "categorized": [
+        {
+          "id": "s-1",
+          "category_name": "Controlling",
+          "skill_list": [
+            "Product costing",
+            "Plant controlling",
+            "Budgeting and forecasting",
+            "Variance analysis",
+            "Cost centre accounting",
+            "Inventory valuation"
+          ]
+        },
+        {
+          "id": "s-2",
+          "category_name": "Systems",
+          "skill_list": [
+            "SAP S/4HANA CO-PC",
+            "SAP Analytics Cloud",
+            "Power BI",
+            "Excel and Power Query"
+          ]
+        },
+        {
+          "id": "s-4",
+          "category_name": "Methods",
+          "skill_list": [
+            "Activity-based costing",
+            "Make-or-buy analysis",
+            "Business cases",
+            "KPI design",
+            "Rolling forecasts"
+          ]
+        },
+        {
+          "id": "s-3",
+          "category_name": "Standards",
+          "skill_list": [
+            "HGB",
+            "IFRS"
+          ]
+        }
+      ]
+    },
+    "certifications": [
+      {
+        "id": "c-1",
+        "name": "Certified Controller",
+        "issuing_organization": "Controller Akademie",
+        "credential_id": "",
+        "credential_url": "",
+        "date_obtained": "2022-06",
+        "expiration_date": ""
+      },
+      {
+        "id": "c-2",
+        "name": "SAP Certified Associate, Management Accounting with SAP S/4HANA",
+        "issuing_organization": "SAP",
+        "credential_id": "C_TS4CO_2021",
+        "credential_url": "",
+        "date_obtained": "2020-11",
+        "expiration_date": ""
+      }
+    ],
+    "awards": [
+      {
+        "id": "a-1",
+        "name": "Best part-time master's thesis",
+        "awarding_body": "Hochschule Pforzheim",
+        "date_awarded": "2019-11",
+        "description": ""
+      }
+    ],
+    "publications": [
+      {
+        "id": "p-1",
+        "title": "Rolling forecasts in the Mittelstand: what works on the shop floor",
+        "publisher_or_conference": "Controller Magazin",
+        "publication_date": "2020-05",
+        "url": "",
+        "description": ""
+      }
+    ],
+    "volunteer_experience": [
+      {
+        "id": "v-1",
+        "organization_name": "IHK Region Stuttgart",
+        "role": "Examiner, industrial clerk final exams",
+        "cause": "Vocational training",
+        "start_date": "2019-01",
+        "end_date": "present",
+        "description": "Set and mark the controlling part of the final exams twice a year.",
+        "highlights": []
+      }
+    ],
+    "languages": [
+      {
+        "id": "l-1",
+        "language_name": "German",
+        "proficiency": "Native"
+      },
+      {
+        "id": "l-2",
+        "language_name": "English",
+        "proficiency": "Fluent (C1)"
+      },
+      {
+        "id": "l-3",
+        "language_name": "French",
+        "proficiency": "Good (B1)"
+      }
+    ]
+  },
+  "photo": "emily-johansson"
+}

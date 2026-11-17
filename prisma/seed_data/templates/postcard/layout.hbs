@@ -1,0 +1,47 @@
+<div class="cv-container postcard-cv">
+  <div class="airmail">
+    <svg class="airmail-stripes" aria-hidden="true">
+      <defs>
+        <pattern id="postcard-airmail" width="28" height="28" patternUnits="userSpaceOnUse">
+          <rect class="air-gap" width="28" height="28"></rect>
+          <polygon class="air-red" points="0,0 7,0 0,7"></polygon>
+          <polygon class="air-red" points="28,0 28,7 7,28 0,28"></polygon>
+          <polygon class="air-blue" points="14,0 21,0 0,21 0,14"></polygon>
+          <polygon class="air-blue" points="28,14 28,21 21,28 14,28"></polygon>
+        </pattern>
+      </defs>
+      <rect class="air-fill" width="100%" height="100%"></rect>
+    </svg>
+    <div class="card">
+      <div class="message">
+        {{#if about_me.target_job_title}}<p class="role">{{about_me.target_job_title}}</p>{{/if}}
+        {{#> section "summary"}}{{/section}}
+      </div>
+      <div class="address-side">
+        <div class="stamp">
+          <svg class="stamp-paper" aria-hidden="true"><rect class="paper" width="100%" height="100%"></rect><rect class="perforation" width="100%" height="100%"></rect></svg>
+          <img class="portrait" src="{{about_me.photo}}" alt="">
+          <svg class="postmark" aria-hidden="true" viewBox="0 0 100 100"><circle cx="62" cy="50" r="30"></circle><circle cx="62" cy="50" r="24"></circle><line x1="0" y1="38" x2="31" y2="38"></line><line x1="0" y1="50" x2="31" y2="50"></line><line x1="0" y1="62" x2="31" y2="62"></line></svg>
+        </div>
+        <h1 class="name">{{about_me.full_name}}</h1>
+        <ul class="address-lines">
+          {{#if about_me.address}}<li class="line">{{about_me.address}}</li>{{/if}}
+          {{#if about_me.phone}}<li class="line">{{about_me.phone}}</li>{{/if}}
+          {{#if about_me.email}}<li class="line"><a href="mailto:{{about_me.email}}">{{about_me.email}}</a></li>{{/if}}
+          {{#each about_me.links as |link|}}<li class="line link-line"><span class="link-key">{{link.key}}</span><a href="{{link.value}}">{{link.value}}</a></li>{{/each}}
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="journey">
+    {{#> section "experience"}}{{/section}}
+    {{#> section "languages"}}{{/section}}
+    {{#> section "certifications"}}{{/section}}
+    {{#> section "education"}}{{/section}}
+    {{#> section "skills"}}{{/section}}
+    {{#> section "projects"}}{{/section}}
+    {{#> section "volunteer_experience"}}{{/section}}
+    {{#> section "awards"}}{{/section}}
+    {{#> section "publications"}}{{/section}}
+  </div>
+</div>

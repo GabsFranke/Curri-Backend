@@ -1,0 +1,242 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, li) { margin: 0; padding: 0; }
+
+.postcard-cv {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-spacing-paragraph);
+  color: var(--colors-text-body);
+  background: var(--colors-background-page);
+}
+.postcard-cv a { color: inherit; text-decoration: none; }
+.postcard-cv ul { list-style: none; }
+
+/* The postcard: an airmail-striped edge around a cream card */
+.airmail {
+  position: relative;
+  padding: var(--layout-sizes-airmail-edge);
+  margin-bottom: var(--layout-spacing-card-bottom);
+  break-inside: avoid;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.airmail-stripes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.air-gap { fill: var(--colors-theme-airmail-gap); }
+.air-red { fill: var(--colors-theme-airmail-red); }
+.air-blue { fill: var(--colors-theme-airmail-blue); }
+.air-fill { fill: url(#postcard-airmail); }
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--layout-sizes-address-column);
+  column-gap: var(--layout-spacing-card-column-gap);
+  padding: var(--layout-padding-card-vertical) var(--layout-padding-card-horizontal);
+  background: var(--colors-theme-card);
+}
+.card:not(:has(.message > *)) { grid-template-columns: minmax(0, 1fr); }
+.card:not(:has(.message > *)) .message { display: none; }
+
+/* Left half: the message */
+.message { padding-top: 4px; }
+.role {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-theme-accent);
+  margin-bottom: var(--layout-margins-below-role);
+}
+.message-label {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-dates);
+  font-weight: var(--typography-font-weight-emphasis);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--colors-text-subtle);
+  margin-bottom: 3px;
+}
+.summary-text { color: var(--colors-text-body); }
+
+/* Right half: stamp, name and address lines, behind one vertical rule */
+.address-side {
+  border-left: var(--layout-sizes-card-rule) solid var(--colors-theme-divider);
+  padding-left: var(--layout-spacing-card-column-gap);
+  display: flex;
+  flex-direction: column;
+}
+.card:not(:has(.message > *)) .address-side { border-left: 0; padding-left: 0; }
+.stamp {
+  position: relative;
+  align-self: flex-end;
+  padding: var(--layout-sizes-stamp-margin);
+  margin-bottom: 12px;
+}
+.stamp-paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stamp-paper .paper { fill: var(--colors-theme-stamp-paper); }
+.stamp-paper .perforation {
+  fill: none;
+  stroke: var(--colors-theme-card);
+  stroke-width: 6px;
+  stroke-dasharray: 0 8px;
+  stroke-linecap: round;
+}
+.portrait {
+  position: relative;
+  display: block;
+  width: var(--layout-sizes-photo-width);
+  height: var(--layout-sizes-photo-height);
+  object-fit: cover;
+}
+.postmark {
+  position: absolute;
+  left: calc(var(--layout-sizes-postmark) * -0.62);
+  bottom: -8px;
+  width: var(--layout-sizes-postmark);
+  height: var(--layout-sizes-postmark);
+  pointer-events: none;
+  opacity: 0.55;
+}
+.postmark circle, .postmark line {
+  fill: none;
+  stroke: var(--colors-theme-postmark);
+  stroke-width: 1.6px;
+}
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  padding-bottom: var(--layout-spacing-address-line-gap);
+  border-bottom: 1px solid var(--colors-theme-address-line);
+}
+.address-lines { font-size: var(--typography-font-size-contact); line-height: var(--typography-line-spacing-address-lines); }
+.address-lines .line {
+  padding: var(--layout-spacing-address-line-gap) 0;
+  border-bottom: 1px solid var(--colors-theme-address-line);
+  overflow-wrap: anywhere;
+}
+.link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  margin-right: 6px;
+}
+
+/* The journey: one column of sections */
+.journey .cv-section + .cv-section { margin-top: var(--layout-spacing-between-sections); }
+.sec-title {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-spacing-title-bar-gap);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+.sec-title::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid var(--colors-theme-divider);
+}
+.air-bar {
+  flex: none;
+  width: var(--layout-sizes-airmail-bar-width);
+  height: var(--layout-sizes-airmail-bar-height);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.entry + .entry { margin-top: var(--layout-margins-between-items); }
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+.entry-title {
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-spacing-headings);
+  color: var(--colors-text-headings);
+}
+.entry-title .degree + .field::before { content: ", "; }
+.when {
+  flex: none;
+  font-size: var(--typography-font-size-dates);
+  color: var(--colors-theme-accent);
+  font-weight: var(--typography-font-weight-emphasis);
+  white-space: nowrap;
+}
+.when .from + .until::before { content: " \2013  "; }
+.entry-sub { font-size: var(--typography-font-size-item-subtitle); color: var(--colors-text-subtle); }
+.entry-sub .org { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-body); }
+.entry-sub .org + .place::before { content: ", "; }
+.entry-text { margin-top: var(--layout-margins-item-description-top); }
+.entry-list { margin-top: var(--layout-margins-item-description-top); }
+.entry-list li {
+  position: relative;
+  padding-left: var(--layout-padding-highlights-list-left);
+  margin-bottom: var(--layout-margins-highlight-item-bottom);
+}
+.entry-list li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.68em;
+  width: 7px;
+  height: 2px;
+  background: var(--colors-theme-accent);
+}
+.tags, .links { margin-top: var(--layout-margins-item-description-top); font-size: var(--typography-font-size-dates); color: var(--colors-text-subtle); }
+.tag + .tag::before, .links a + a::before { content: " \00B7  "; color: var(--colors-theme-accent); }
+.links a { overflow-wrap: anywhere; }
+
+/* Skills: category names on a short key column */
+.skills-summary { margin-bottom: var(--layout-margins-item-description-top); }
+.skill-category {
+  display: grid;
+  grid-template-columns: var(--layout-sizes-category-column) minmax(0, 1fr);
+  column-gap: 12px;
+}
+.skill-category + .skill-category { margin-top: var(--layout-margins-skill-category-bottom); }
+.cat-name {
+  font-size: var(--typography-font-size-item-subtitle);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+  line-height: var(--typography-line-spacing-paragraph);
+}
+.skill + .skill::before { content: ", "; }
+
+/* Languages: a three-up grid, level under the name */
+.lang-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.language-item {
+  display: flex;
+  flex-direction: column;
+  padding-left: 9px;
+  border-left: 2px solid var(--colors-theme-accent);
+  line-height: var(--typography-line-spacing-language-item);
+}
+.lang-name { font-weight: var(--typography-font-weight-emphasis); color: var(--colors-text-headings); }
+.lang-level { font-size: var(--typography-font-size-dates); color: var(--colors-text-subtle); }

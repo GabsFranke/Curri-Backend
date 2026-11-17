@@ -1,0 +1,27 @@
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.skill-category {
+  display: block;
+}
+
+.category-title {
+  display: inline;
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.category-title::after {
+  content: ": ";
+}
+
+.skill-list {
+  display: inline;
+}
+
+.skill + .skill::before {
+  content: ", ";
+}

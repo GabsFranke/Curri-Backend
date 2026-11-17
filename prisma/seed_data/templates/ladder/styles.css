@@ -1,0 +1,253 @@
+:where(.cv-container) :where(h1, h2, h3, p, ul, ol, li) {
+  margin: 0;
+  padding: 0;
+}
+
+.ladder-cv {
+  background: var(--colors-background-page);
+  color: var(--colors-text-body);
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-body);
+  line-height: var(--typography-line-height-body);
+}
+
+.ladder-cv a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Masthead */
+.masthead {
+  padding-bottom: var(--layout-spacing-contact-gap);
+  border-bottom: var(--layout-border-masthead-rule-width) solid var(--colors-theme-accent);
+  margin-bottom: var(--layout-spacing-below-header);
+}
+
+.name {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-page-title);
+  font-weight: var(--typography-font-weight-name);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  margin-bottom: var(--layout-spacing-below-name);
+}
+
+.role {
+  font-size: var(--typography-font-size-role);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-accent);
+  margin-bottom: var(--layout-spacing-contact-gap);
+}
+
+.contact-line {
+  font-size: var(--typography-font-size-contact);
+  color: var(--colors-text-subtle);
+}
+
+.contact-line + .contact-line {
+  margin-top: var(--layout-spacing-contact-gap);
+}
+
+.contact-item:not(:last-child)::after {
+  content: "\00a0 /  ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.link-key {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.link-key::after {
+  content: " ";
+  white-space: pre;
+}
+
+/* Sections */
+.record > .cv-section + .cv-section {
+  margin-top: var(--layout-spacing-between-sections);
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--layout-padding-marker-size);
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-section-header);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+  padding-bottom: 4px;
+  border-bottom: var(--layout-border-hairline-width) solid var(--colors-theme-divider);
+  margin-bottom: var(--layout-margins-below-section-title);
+}
+
+/* A three-block stair before every title, the ladder in miniature */
+.section-title::before {
+  content: "";
+  flex: none;
+  width: calc(var(--layout-padding-marker-size) / 2);
+  height: calc(var(--layout-padding-marker-size) / 2);
+  margin-top: calc(var(--layout-padding-marker-size) / 2);
+  margin-right: calc(var(--layout-padding-marker-size) / 2);
+  background: var(--colors-theme-step-middle);
+  box-shadow:
+    calc(var(--layout-padding-marker-size) / 2) 0 0 var(--colors-theme-step-high),
+    calc(var(--layout-padding-marker-size) / 2) calc(var(--layout-padding-marker-size) / -2) 0 var(--colors-theme-step-top);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.summary-text {
+  max-width: 100%;
+}
+
+/* Items */
+.item + .item {
+  margin-top: var(--layout-margins-between-items);
+}
+
+.item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: var(--layout-margins-below-item-title);
+}
+
+.item-title {
+  font-family: var(--typography-font-family-headings);
+  font-size: var(--typography-font-size-item-title);
+  font-weight: var(--typography-font-weight-headings);
+  line-height: var(--typography-line-height-headings);
+  color: var(--colors-text-headings);
+}
+
+.item-title .part + .part::before {
+  content: ", ";
+}
+
+.dates {
+  flex: none;
+  font-size: var(--typography-font-size-item-meta);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-accent);
+  white-space: nowrap;
+}
+
+.dates .date + .date::before {
+  content: " – ";
+  white-space: pre;
+}
+
+.item-meta,
+.item-link,
+.tech-line {
+  font-size: var(--typography-font-size-item-meta);
+  color: var(--colors-text-subtle);
+}
+
+.item-meta .org {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-body);
+}
+
+.item-meta > * + *::before,
+.item-link .link + .link::before {
+  content: ", ";
+  font-weight: var(--typography-font-weight-body);
+}
+
+.item-description {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.highlights {
+  list-style: none;
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.highlights li {
+  position: relative;
+  padding-left: var(--layout-padding-highlights-list-left);
+}
+
+.highlights li + li {
+  margin-top: var(--layout-margins-highlight-item-bottom);
+}
+
+.highlights li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: calc(var(--layout-padding-marker-size) / 2);
+  height: var(--layout-border-marker-width);
+  background: var(--colors-theme-accent);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.tech-line {
+  margin-top: var(--layout-margins-item-description-top);
+}
+
+.tech + .tech::before {
+  content: ", ";
+}
+
+.light-item + .light-item {
+  margin-top: calc(var(--layout-margins-between-items) / 1.5);
+}
+
+/* Skills */
+.skills-summary {
+  margin-bottom: var(--layout-margins-item-description-top);
+}
+
+.skill-category + .skill-category {
+  margin-top: var(--layout-margins-skill-category-bottom);
+}
+
+.category-name {
+  display: inline;
+  font-family: var(--typography-font-family-body);
+  font-size: var(--typography-font-size-body);
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.category-name::after {
+  content: ": ";
+  white-space: pre;
+}
+
+.skill-list {
+  display: inline;
+}
+
+.skill + .skill::before {
+  content: ", ";
+}
+
+/* Languages */
+.language-item:not(:last-child)::after {
+  content: "\00a0 /  ";
+  white-space: pre;
+  color: var(--colors-theme-divider);
+}
+
+.language-name {
+  font-weight: var(--typography-font-weight-emphasis);
+  color: var(--colors-text-headings);
+}
+
+.language-name + .proficiency::before {
+  content: " (";
+}
+
+.language-name + .proficiency::after {
+  content: ")";
+}

@@ -1,0 +1,258 @@
+{
+  "description": "Para guías de turismo, tour leaders y personal de viajes donde se espera foto: la primera página es el reverso de una postal, con tu perfil escrito como mensaje, tu nombre y tus datos de contacto en las líneas de la dirección, tu foto como sello y un borde de correo aéreo. El resto se lee en una columna tranquila.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Prieto",
+        "target_job_title": "Guía Oficial de Turismo y Tour Leader",
+        "email": "lucia.navarro@email.com",
+        "phone": "+34 655 318 207",
+        "address": "Seville, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-guide"
+          }
+        ]
+      },
+      "summary": "Guía oficial de turismo habilitada por la Junta de Andalucía, con nueve años guiando en español, inglés, francés e italiano. Dirijo rutas a pie, visitas a monumentos y circuitos en autocar de varios días por Andalucía para turoperadores, navieras y grupos privados, y consigo que un grupo de cuarenta llegue a tiempo, seguro y con curiosidad desde el primer café hasta el último tablao.",
+      "experience": [
+        {
+          "job_title": "Tour Leader, Circuitos por Andalucía y Portugal",
+          "company_name": "Iberia Coach Holidays",
+          "location": "Seville, Spain",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Dirijo circuitos en autocar de 7 a 12 días para grupos de hasta 45 clientes de habla inglesa y francesa, desde el traslado de llegada hasta la cena de despedida.",
+          "highlights": [
+            "Realizo de 14 a 16 circuitos por temporada con una valoración media de 4,9 sobre 5",
+            "Gestiono check-ins, rooming lists, guías locales y horas de conducción cada día de la ruta",
+            "Rehíce una jornada en Córdoba tras una huelga de trenes sin perder visitas ni devolver dinero"
+          ]
+        },
+        {
+          "job_title": "Guía Oficial de Turismo, Monumentos y Casco Antiguo",
+          "company_name": "Sevilla Guías Oficiales",
+          "location": "Seville, Spain",
+          "start_date": "2017-04",
+          "end_date": "present",
+          "description": "Guío la Catedral y la Giralda, el Real Alcázar y el casco antiguo para grupos reservados y sin reserva en cuatro idiomas.",
+          "highlights": [
+            "Unas 400 visitas al año, desde grupos escolares hasta visitas privadas VIP",
+            "Diseñé la ruta accesible de la cooperativa para clientes con movilidad reducida"
+          ]
+        },
+        {
+          "job_title": "Tour Leader de Temporada, Italia",
+          "company_name": "Viaggi Sole Tours",
+          "location": "Florence, Italy",
+          "start_date": "2019-04",
+          "end_date": "2020-10",
+          "description": "Dirigí circuitos de 8 días por la Toscana y Umbría para grupos hispanohablantes, junto a guías locales habilitados en cada visita.",
+          "highlights": [
+            "11 circuitos por temporada con grupos de 30 a 40 clientes",
+            "Reservé entradas con hora para los Uffizi y la Accademia para cada grupo"
+          ]
+        },
+        {
+          "job_title": "Guía de Excursiones de Cruceros",
+          "company_name": "Costa Sur Excursions",
+          "location": "Cádiz, Spain",
+          "start_date": "2016-05",
+          "end_date": "2019-10",
+          "description": "Guié a pasajeros de cruceros en excursiones de media jornada y jornada completa desde el puerto de Cádiz a Jerez, Sevilla y los pueblos blancos.",
+          "highlights": [
+            "Devolví cada autocar al barco antes de la hora de embarque durante cuatro temporadas",
+            "Visitas a bodegas de jerez en inglés e italiano",
+            "Formé a seis guías nuevos en horarios de puerto y briefings de seguridad"
+          ]
+        },
+        {
+          "job_title": "Agente de Relaciones con Clientes",
+          "company_name": "Hotel Casa del Río",
+          "location": "Seville, Spain",
+          "start_date": "2014-06",
+          "end_date": "2016-04",
+          "description": "Recepción y conserjería de un hotel urbano de 90 habitaciones: reservas, quejas, excursiones y restaurantes para clientes internacionales.",
+          "highlights": [
+            "Vendí las visitas guiadas del hotel y aumenté las reservas un tercio en un año"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Escuela de Hostelería de Sevilla",
+          "degree_name": "Técnico Superior",
+          "field_of_study": "Guía, Información y Asistencias Turísticas",
+          "start_date": "2015-09",
+          "end_date": "2017-06",
+          "gpa": "",
+          "description": "Ciclo formativo de dos años en técnicas de guiado, historia del arte de Andalucía y gestión de grupos."
+        },
+        {
+          "institution_name": "Universidad de Sevilla",
+          "degree_name": "Grado",
+          "field_of_study": "Turismo",
+          "start_date": "2010-09",
+          "end_date": "2014-06",
+          "gpa": "",
+          "description": "Trabajo de fin de grado sobre los flujos de visitantes del Real Alcázar."
+        },
+        {
+          "institution_name": "Università per Stranieri di Perugia",
+          "degree_name": "Intercambio Erasmus",
+          "field_of_study": "Lengua italiana e historia del arte",
+          "start_date": "2012-09",
+          "end_date": "2013-02",
+          "gpa": "",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Ruta a pie por la Sevilla mudéjar",
+          "role": "Autora y guía",
+          "project_url": "https://sevillaguiasoficiales.es/mudejar",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-05",
+          "description": "Diseñé una ruta de dos horas sobre arquitectura mudéjar que hoy venden dos operadores locales.",
+          "technologies_used": [
+            "GetYourGuide",
+            "Bokun"
+          ],
+          "highlights": [
+            "Reservada por más de 1.800 clientes en sus dos primeras temporadas"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Guiado",
+            "skill_list": [
+              "Visitas a monumentos y museos",
+              "Rutas a pie",
+              "Circuitos en autocar",
+              "Excursiones de cruceros",
+              "Visitas accesibles"
+            ]
+          },
+          {
+            "category_name": "Destinos",
+            "skill_list": [
+              "Sevilla",
+              "Córdoba",
+              "Granada",
+              "Cádiz y Jerez",
+              "Ronda y los pueblos blancos",
+              "Lisboa",
+              "Toscana"
+            ]
+          },
+          {
+            "category_name": "Operaciones",
+            "skill_list": [
+              "Rooming lists",
+              "Coordinación de proveedores",
+              "Control de horarios",
+              "Gestión de incidencias",
+              "Gastos del viaje"
+            ]
+          },
+          {
+            "category_name": "Herramientas",
+            "skill_list": [
+              "Bokun",
+              "GetYourGuide",
+              "Sistemas de audioguía",
+              "Google Workspace"
+            ]
+          },
+          {
+            "category_name": "Habilidades personales",
+            "skill_list": [
+              "Narración",
+              "Calma bajo presión",
+              "Gestión de grupos",
+              "Comunicación intercultural"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Habilitación de Guía Oficial de Turismo de Andalucía (español, inglés, francés, italiano)",
+          "issuing_organization": "Junta de Andalucía",
+          "credential_id": "GT-SE-01284",
+          "credential_url": "",
+          "date_obtained": "2017-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Primeros auxilios y soporte vital básico",
+          "issuing_organization": "Cruz Roja Española",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-03",
+          "expiration_date": "2027-03"
+        },
+        {
+          "name": "DELF C1 de francés",
+          "issuing_organization": "Institut français",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Guía de la Temporada",
+          "awarding_body": "Iberia Coach Holidays",
+          "date_awarded": "2024-11",
+          "description": "Elegida entre 60 tour leaders por las opiniones de los clientes."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Sevilla en tres días: el cuaderno de una guía",
+          "publisher_or_conference": "Turismo de Sevilla blog",
+          "publication_date": "2023-04",
+          "url": "https://visitasevilla.es/blog/three-days",
+          "description": "Un breve itinerario para quienes visitan la ciudad por primera vez."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundación ONCE",
+          "role": "Guía voluntaria",
+          "cause": "Accesibilidad",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Dos veces al año guío visitas táctiles a la Catedral para personas ciegas o con baja visión.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Español",
+          "proficiency": "Nativo"
+        },
+        {
+          "language_name": "Inglés",
+          "proficiency": "C2"
+        },
+        {
+          "language_name": "Francés",
+          "proficiency": "C1"
+        },
+        {
+          "language_name": "Italiano",
+          "proficiency": "B2"
+        }
+      ]
+    }
+  }
+}

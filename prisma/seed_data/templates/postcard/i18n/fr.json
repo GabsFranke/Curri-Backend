@@ -1,0 +1,258 @@
+{
+  "description": "Pour les guides, accompagnateurs et professionnels du voyage à qui l'on demande une photo : la première page est le dos d'une carte postale, avec votre profil écrit comme message, votre nom et vos coordonnées sur les lignes d'adresse, votre photo en timbre et une bordure par avion. La suite se lit sur une colonne calme.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Lucía Navarro Prieto",
+        "target_job_title": "Guide officielle et accompagnatrice",
+        "email": "lucia.navarro@email.com",
+        "phone": "+34 655 318 207",
+        "address": "Seville, Spain",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/lucia-navarro-guide"
+          }
+        ]
+      },
+      "summary": "Guide officielle agréée par la Junta de Andalucía, je guide depuis neuf ans en espagnol, anglais, français et italien. J'anime des visites à pied, des visites de monuments et des circuits en autocar de plusieurs jours en Andalousie pour des voyagistes, des compagnies de croisière et des groupes privés, et je garde un groupe de quarante à l'heure, en sécurité et curieux, du premier café au dernier spectacle de flamenco.",
+      "experience": [
+        {
+          "job_title": "Accompagnatrice, circuits Andalousie et Portugal",
+          "company_name": "Iberia Coach Holidays",
+          "location": "Seville, Spain",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "J'accompagne des circuits en autocar de 7 à 12 jours pour des groupes anglophones et francophones de 45 clients au plus, du transfert d'arrivée au dîner d'adieu.",
+          "highlights": [
+            "14 à 16 circuits par saison, note moyenne des clients de 4,9 sur 5",
+            "Gestion des arrivées à l'hôtel, rooming lists, guides locaux et temps de conduite chaque jour",
+            "Journée à Cordoue refaite après une grève des trains, sans visite perdue ni remboursement"
+          ]
+        },
+        {
+          "job_title": "Guide officielle, monuments et vieille ville",
+          "company_name": "Sevilla Guías Oficiales",
+          "location": "Seville, Spain",
+          "start_date": "2017-04",
+          "end_date": "present",
+          "description": "Visites de la cathédrale et de la Giralda, du Real Alcázar et de la vieille ville pour des groupes avec ou sans réservation, en quatre langues.",
+          "highlights": [
+            "Environ 400 visites par an, des groupes scolaires aux visites privées VIP",
+            "Création du parcours accessible de la coopérative pour les clients à mobilité réduite"
+          ]
+        },
+        {
+          "job_title": "Accompagnatrice saisonnière, Italie",
+          "company_name": "Viaggi Sole Tours",
+          "location": "Florence, Italy",
+          "start_date": "2019-04",
+          "end_date": "2020-10",
+          "description": "Circuits de 8 jours en Toscane et en Ombrie pour des groupes hispanophones, avec des guides locaux agréés sur chaque site.",
+          "highlights": [
+            "11 circuits par saison avec des groupes de 30 à 40 clients",
+            "Réservation des entrées horodatées aux Offices et à l'Accademia pour chaque groupe"
+          ]
+        },
+        {
+          "job_title": "Guide d'excursions de croisière",
+          "company_name": "Costa Sur Excursions",
+          "location": "Cádiz, Spain",
+          "start_date": "2016-05",
+          "end_date": "2019-10",
+          "description": "Excursions d'une demi-journée ou d'une journée pour des passagers de croisière, du port de Cadix à Jerez, Séville et les villages blancs.",
+          "highlights": [
+            "Chaque autocar rentré au navire avant l'heure d'embarquement pendant quatre saisons",
+            "Visites de bodegas de xérès en anglais et en italien",
+            "Formation de six nouveaux guides aux horaires du port et aux consignes de sécurité"
+          ]
+        },
+        {
+          "job_title": "Chargée de relations clients",
+          "company_name": "Hotel Casa del Río",
+          "location": "Seville, Spain",
+          "start_date": "2014-06",
+          "end_date": "2016-04",
+          "description": "Réception et conciergerie d'un hôtel urbain de 90 chambres : réservations, réclamations, excursions et restaurants pour une clientèle internationale.",
+          "highlights": [
+            "Vente des visites guidées de l'hôtel, réservations en hausse d'un tiers en un an"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Escuela de Hostelería de Sevilla",
+          "degree_name": "Technicien supérieur",
+          "field_of_study": "Guidage et information touristique",
+          "start_date": "2015-09",
+          "end_date": "2017-06",
+          "gpa": "",
+          "description": "Formation professionnelle de deux ans : techniques de guidage, histoire de l'art andalou et gestion de groupes."
+        },
+        {
+          "institution_name": "Universidad de Sevilla",
+          "degree_name": "Licence",
+          "field_of_study": "Tourisme",
+          "start_date": "2010-09",
+          "end_date": "2014-06",
+          "gpa": "",
+          "description": "Mémoire de fin d'études sur les flux de visiteurs du Real Alcázar."
+        },
+        {
+          "institution_name": "Università per Stranieri di Perugia",
+          "degree_name": "Échange Erasmus",
+          "field_of_study": "Langue italienne et histoire de l'art",
+          "start_date": "2012-09",
+          "end_date": "2013-02",
+          "gpa": "",
+          "description": ""
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Parcours à pied de la Séville mudéjare",
+          "role": "Autrice et guide",
+          "project_url": "https://sevillaguiasoficiales.es/mudejar",
+          "repository_url": "",
+          "start_date": "2022-01",
+          "end_date": "2022-05",
+          "description": "Création d'un parcours de deux heures sur l'architecture mudéjare, vendu aujourd'hui par deux voyagistes locaux.",
+          "technologies_used": [
+            "GetYourGuide",
+            "Bokun"
+          ],
+          "highlights": [
+            "Réservé par plus de 1 800 clients en deux saisons"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Guidage",
+            "skill_list": [
+              "Visites de monuments et musées",
+              "Visites à pied",
+              "Circuits en autocar",
+              "Excursions de croisière",
+              "Visites accessibles"
+            ]
+          },
+          {
+            "category_name": "Destinations",
+            "skill_list": [
+              "Séville",
+              "Cordoue",
+              "Grenade",
+              "Cadix et Jerez",
+              "Ronda et les villages blancs",
+              "Lisbonne",
+              "Toscane"
+            ]
+          },
+          {
+            "category_name": "Logistique",
+            "skill_list": [
+              "Rooming lists",
+              "Coordination des prestataires",
+              "Gestion du temps",
+              "Gestion des incidents",
+              "Dépenses du voyage"
+            ]
+          },
+          {
+            "category_name": "Outils",
+            "skill_list": [
+              "Bokun",
+              "GetYourGuide",
+              "Systèmes audio de guidage",
+              "Google Workspace"
+            ]
+          },
+          {
+            "category_name": "Savoir-être",
+            "skill_list": [
+              "Art du récit",
+              "Calme sous pression",
+              "Gestion de groupes",
+              "Communication interculturelle"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "Agrément de guide officielle d'Andalousie (espagnol, anglais, français, italien)",
+          "issuing_organization": "Junta de Andalucía",
+          "credential_id": "GT-SE-01284",
+          "credential_url": "",
+          "date_obtained": "2017-02",
+          "expiration_date": ""
+        },
+        {
+          "name": "Premiers secours et gestes de survie",
+          "issuing_organization": "Cruz Roja Española",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2025-03",
+          "expiration_date": "2027-03"
+        },
+        {
+          "name": "DELF C1",
+          "issuing_organization": "Institut français",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2015-06",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Guide de la saison",
+          "awarding_body": "Iberia Coach Holidays",
+          "date_awarded": "2024-11",
+          "description": "Choisie parmi 60 accompagnateurs d'après les avis des clients."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Séville en trois jours : le carnet d'une guide",
+          "publisher_or_conference": "Turismo de Sevilla blog",
+          "publication_date": "2023-04",
+          "url": "https://visitasevilla.es/blog/three-days",
+          "description": "Un court itinéraire pour une première visite."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Fundación ONCE",
+          "role": "Guide bénévole",
+          "cause": "Accessibilité",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Deux fois par an, visites tactiles de la cathédrale pour des personnes aveugles ou malvoyantes.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Espagnol",
+          "proficiency": "Langue maternelle"
+        },
+        {
+          "language_name": "Anglais",
+          "proficiency": "C2"
+        },
+        {
+          "language_name": "Français",
+          "proficiency": "C1"
+        },
+        {
+          "language_name": "Italien",
+          "proficiency": "B2"
+        }
+      ]
+    }
+  }
+}

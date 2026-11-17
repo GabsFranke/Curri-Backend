@@ -1,0 +1,250 @@
+{
+  "description": "Un curriculum a una colonna, compatibile con gli ATS, per ingegneri software, di infrastruttura e di sicurezza negli Stati Uniti. Ogni sezione si legge come un piccolo albero di file: il titolo è un nodo e ogni lavoro, progetto o gruppo di competenze si aggancia a una linea sottile, così la struttura si coglie a colpo d'occhio e il testo resta semplice per i sistemi di selezione.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Rohan Iyer",
+        "target_job_title": "Senior Backend Software Engineer",
+        "email": "rohan.iyer@email.com",
+        "phone": "+1 (206) 555-0172",
+        "address": "Seattle, WA",
+        "links": [
+          {
+            "key": "GitHub",
+            "value": "https://github.com/rohaniyer"
+          },
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/rohan-iyer-dev"
+          }
+        ]
+      },
+      "summary": "Ingegnere backend con otto anni di esperienza su servizi di pagamento e logistica in Go e Java. Progetto API e pipeline di dati che restano veloci anche nei picchi di carico, le seguo in produzione e mi piace trasformare i problemi della reperibilità in soluzioni che durano. Cerco un ruolo senior o staff in un team di piattaforma.",
+      "experience": [
+        {
+          "job_title": "Senior Software Engineer",
+          "company_name": "Tidewater Freight",
+          "location": "Seattle, WA",
+          "start_date": "2022-03",
+          "end_date": "present",
+          "description": "Tech lead della piattaforma di tariffazione delle spedizioni, un team di sei ingegneri che fornisce preventivi a 40.000 vettori e spedizionieri.",
+          "highlights": [
+            "Ricostruito il servizio preventivi in Go su Kubernetes, portando la latenza p99 da 900 ms a 120 ms con 3.000 richieste al secondo",
+            "Spostate le regole di prezzo da uno schema Oracle condiviso a un modello a eventi su Kafka, eliminando il blocco settimanale dei rilasci",
+            "Introdotti SLO ed error budget per 14 servizi; gli incidenti con chiamata in reperibilità sono calati del 45% in due trimestri",
+            "Ridotta del 28% la spesa AWS della piattaforma (410.000 $ l'anno) ridimensionando i cluster e spostando i job batch su istanze spot",
+            "Fatto da mentor a quattro ingegneri, due dei quali promossi senior"
+          ]
+        },
+        {
+          "job_title": "Software Engineer II",
+          "company_name": "Larkspur Pay",
+          "location": "Seattle, WA",
+          "start_date": "2019-01",
+          "end_date": "2022-02",
+          "description": "Ingegnere backend nel team dei pagamenti agli esercenti di una startup cresciuta da 200 a 2.500 esercenti.",
+          "highlights": [
+            "Progettata l'API idempotente dei pagamenti in Java e Spring Boot, che ha movimentato 1,2 miliardi di $ nel primo anno",
+            "Creati job di riconciliazione in Python e PostgreSQL che hanno individuato 3 milioni di $ di regolamenti non corrispondenti",
+            "Guidata la migrazione da un monolite a sei servizi senza alcun pagamento fallito durante il passaggio",
+            "Scritti i runbook di reperibilità e gli alert dei pagamenti, portando il tempo medio di ripristino da 50 a 12 minuti"
+          ]
+        },
+        {
+          "job_title": "Software Engineer",
+          "company_name": "Cascade Health Systems",
+          "location": "Portland, OR",
+          "start_date": "2016-07",
+          "end_date": "2018-12",
+          "description": "Sviluppo full stack di un software di prenotazione usato da 60 cliniche.",
+          "highlights": [
+            "Lanciato un servizio di promemoria appuntamenti che ha ridotto le assenze del 18%",
+            "Aggiunti test di integrazione a un codice legacy, portando la copertura dal 22% al 70%",
+            "Sviluppata l'API REST dell'app delle cliniche, usata per 30.000 prenotazioni al mese"
+          ]
+        },
+        {
+          "job_title": "Stagista in ingegneria del software",
+          "company_name": "Northline Logistics",
+          "location": "Tacoma, WA",
+          "start_date": "2015-06",
+          "end_date": "2015-09",
+          "description": "Stage estivo nel team dei sistemi di magazzino.",
+          "highlights": [
+            "Creato in Java un servizio di verifica delle letture dei codici a barre che ha ridotto del 9% gli errori di prelievo in due magazzini"
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Georgia Institute of Technology",
+          "degree_name": "Master of Science",
+          "field_of_study": "Informatica",
+          "start_date": "2019-08",
+          "end_date": "2022-05",
+          "gpa": "3.9",
+          "description": "Corso online part-time; specializzazione in sistemi di calcolo, con esami di calcolo distribuito e architetture ad alte prestazioni."
+        },
+        {
+          "institution_name": "Oregon State University",
+          "degree_name": "Laurea triennale (Bachelor of Science)",
+          "field_of_study": "Informatica",
+          "start_date": "2012-09",
+          "end_date": "2016-06",
+          "gpa": "3.7",
+          "description": "Esami di sistemi distribuiti, basi di dati e sistemi operativi; tutor di strutture dati."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "ratelimitd",
+          "role": "Autore e maintainer",
+          "project_url": "",
+          "repository_url": "https://github.com/rohaniyer/ratelimitd",
+          "start_date": "2021-05",
+          "end_date": "present",
+          "description": "Rate limiter distribuito open source per servizi Go, basato su Redis.",
+          "technologies_used": [
+            "Go",
+            "Redis",
+            "gRPC"
+          ],
+          "highlights": [
+            "1.900 stelle su GitHub e in produzione in almeno 12 aziende"
+          ]
+        },
+        {
+          "project_name": "Previsione di capacità dei vettori",
+          "role": "Responsabile backend",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-06",
+          "end_date": "2023-12",
+          "description": "Prototipo nato in un hackathon e diventato funzione del prodotto, prevede la capacità settimanale di camion per tratta.",
+          "technologies_used": [
+            "Python",
+            "BigQuery",
+            "Airflow"
+          ],
+          "highlights": [
+            "Oggi genera l'8% del volume dei preventivi tramite sconti dinamici"
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "Ingegnere backend e di piattaforma, forte soprattutto su sistemi distribuiti, API e gestione in produzione.",
+        "categorized": [
+          {
+            "category_name": "Linguaggi",
+            "skill_list": [
+              "Go",
+              "Java",
+              "Python",
+              "SQL",
+              "TypeScript"
+            ]
+          },
+          {
+            "category_name": "Framework",
+            "skill_list": [
+              "Spring Boot",
+              "gRPC",
+              "FastAPI",
+              "React"
+            ]
+          },
+          {
+            "category_name": "Cloud e dati",
+            "skill_list": [
+              "AWS",
+              "GCP",
+              "Kubernetes",
+              "Terraform",
+              "Kafka",
+              "PostgreSQL",
+              "Redis",
+              "BigQuery"
+            ]
+          },
+          {
+            "category_name": "Osservabilità",
+            "skill_list": [
+              "Prometheus",
+              "Grafana",
+              "OpenTelemetry",
+              "Datadog"
+            ]
+          },
+          {
+            "category_name": "Metodo",
+            "skill_list": [
+              "Progettazione di sistemi",
+              "Osservabilità",
+              "SLO",
+              "Code review",
+              "Mentoring"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "AWS Certified Solutions Architect, Associate",
+          "issuing_organization": "Amazon Web Services",
+          "credential_id": "AWS-SAA-7731",
+          "credential_url": "",
+          "date_obtained": "2023-04",
+          "expiration_date": "2026-04"
+        },
+        {
+          "name": "Certified Kubernetes Application Developer (CKAD)",
+          "issuing_organization": "The Linux Foundation",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2022-09",
+          "expiration_date": ""
+        }
+      ],
+      "awards": [
+        {
+          "name": "Premio eccellenza in ingegneria",
+          "awarding_body": "Tidewater Freight",
+          "date_awarded": "2024-01",
+          "description": "Per la ricostruzione del servizio preventivi, scelto tra 120 ingegneri."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Chiavi di idempotenza in pratica: lezioni da un'API di pagamenti",
+          "publisher_or_conference": "Seattle Go Meetup",
+          "publication_date": "2021-10",
+          "url": "",
+          "description": "Talk sulle API di pagamento sicure rispetto ai tentativi ripetuti, poi pubblicato sul blog di ingegneria dell'azienda."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Code the Sound",
+          "role": "Mentor",
+          "cause": "Formazione tecnologica",
+          "start_date": "2020-02",
+          "end_date": "present",
+          "description": "Seguo adulti che passano allo sviluppo software con code review settimanali e colloqui simulati.",
+          "highlights": [
+            "15 persone seguite; 11 oggi lavorano come ingegneri"
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua"
+        },
+        {
+          "language_name": "Tamil",
+          "proficiency": "Conversazione"
+        }
+      ]
+    }
+  }
+}

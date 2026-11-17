@@ -1,0 +1,252 @@
+{
+  "description": "Per piloti di linea, da primo ufficiale a comandante. Licenze e abilitazioni, ore di volo e livelli linguistici aprono il CV in tre riquadri affiancati, così chi seleziona li controlla a colpo d'occhio prima di leggere una carriera pulita su una colonna.",
+  "persona": {
+    "cv": {
+      "about_me": {
+        "full_name": "Ciarán Doyle",
+        "target_job_title": "Primo ufficiale senior, famiglia A320",
+        "email": "ciaran.doyle@email.com",
+        "phone": "+353 87 555 0193",
+        "address": "Swords, Co. Dublin",
+        "links": [
+          {
+            "key": "LinkedIn",
+            "value": "https://linkedin.com/in/ciaran-doyle-pilot"
+          }
+        ]
+      },
+      "summary": "Primo ufficiale senior con 6.400 ore, 4.900 delle quali sulla famiglia A320, su voli di corto e medio raggio da Dublino, Cork e basi europee stagionali. Primo ufficiale istruttore di linea dal 2023, con controlli in linea e al simulatore sempre superati e uno stile calmo e procedurale in cabina. Ha una ATPL EASA senza restrizioni con abilitazioni A320 e A321neo, certificato medico di classe 1 valido e inglese ICAO livello 6, ed è pronto per il passaggio a comandante o al lungo raggio.",
+      "experience": [
+        {
+          "job_title": "Primo ufficiale senior, primo ufficiale istruttore di linea",
+          "company_name": "Emerald Skies Airlines",
+          "location": "Dublin",
+          "start_date": "2021-03",
+          "end_date": "present",
+          "description": "Operazioni A320 e A321neo su una rete di corto e medio raggio di 70 rotte in Europa e Nord Africa, fino a quattro tratte al giorno.",
+          "highlights": [
+            "Addestra in linea i nuovi primi ufficiali dall'abilitazione per tipo al controllo finale; 26 allievi rilasciati in linea dal 2023.",
+            "Ha volato come pilota non ai comandi nella prima stagione invernale dell'A321neo a Innsbruck e Chambéry, contribuendo ai briefing aeroportuali.",
+            "Rappresentante dei piloti della base per la stabilità dei turni, con il controllo equipaggi, su riserve e segnalazioni di fatica.",
+            "Membro del gruppo di sicurezza della base; ha proposto la modifica alla checklist di scalo che ha ridotto di un terzo i dati carburante in ritardo."
+          ]
+        },
+        {
+          "job_title": "Primo ufficiale, A320",
+          "company_name": "Celtic Regional Air",
+          "location": "Cork",
+          "start_date": "2016-05",
+          "end_date": "2021-02",
+          "description": "Primo ufficiale A320 su voli di linea e charter da Cork e Shannon, con basi estive a Faro e Palma.",
+          "highlights": [
+            "3.300 ore sul tipo senza eventi segnalabili attribuibili all'equipaggio.",
+            "Promosso primo ufficiale senior nel 2019, in volo con comandanti appena nominati.",
+            "Facilitatore CRM volontario nel corso ricorrente annuale, 2019 e 2020.",
+            "Ha partecipato al primo avvio dell'EFB nella base di Cork, provando l'app delle prestazioni e formando i colleghi prima dell'entrata in uso."
+          ]
+        },
+        {
+          "job_title": "Primo ufficiale, ATR 72",
+          "company_name": "Westlink Aviation",
+          "location": "Galway",
+          "start_date": "2013-09",
+          "end_date": "2016-04",
+          "description": "Primo ufficiale su turboelica su rotte nazionali e regionali del Regno Unito, spesso su piste corte e con meteo atlantico.",
+          "highlights": [
+            "1.250 ore sull'ATR 72-600, per lo più con vento al traverso e ghiaccio in inverno.",
+            "Ha tenuto aggiornati gli emendamenti del manuale operativo come referente documentale dei piloti.",
+            "Ogni stagione ha completato l'addestramento su operazioni invernali, antighiaccio e piste contaminate, senza avvicinamenti non stabilizzati registrati."
+          ]
+        },
+        {
+          "job_title": "Istruttore di volo",
+          "company_name": "Shannon Flight Academy",
+          "location": "Shannon",
+          "start_date": "2012-04",
+          "end_date": "2013-08",
+          "description": "Ha insegnato ad allievi PPL e di abilitazione al volo notturno su Cessna 172 e Piper Seneca accumulando ore.",
+          "highlights": [
+            "Ha portato 18 allievi al primo volo da solista e 9 all'esame pratico PPL, superato al primo tentativo.",
+            "Ha accumulato 950 ore di istruzione e multimotore, anche di notte e in volo strumentale nell'inverno irlandese."
+          ]
+        },
+        {
+          "job_title": "Assistente operazioni di volo",
+          "company_name": "Celtic Regional Air",
+          "location": "Shannon",
+          "start_date": "2010-06",
+          "end_date": "2010-09",
+          "description": "Incarico estivo nel centro di controllo operativo prima della formazione di volo: preparazione dei briefing per gli equipaggi e monitoraggio dei movimenti degli aerei.",
+          "highlights": [
+            "Ha imparato come dispatch, pianificazione equipaggi e manutenzione lavorano insieme su un orario regionale intenso."
+          ]
+        }
+      ],
+      "education": [
+        {
+          "institution_name": "Shannon Flight Academy",
+          "degree_name": "Corso ATPL integrato",
+          "field_of_study": "ATPL teorica, CPL, ME/IR, MCC",
+          "start_date": "2010-09",
+          "end_date": "2012-03",
+          "gpa": "ATPL theory average 94%",
+          "description": "Superati al primo tentativo tutti i 13 esami teorici ATPL."
+        },
+        {
+          "institution_name": "University College Dublin",
+          "degree_name": "Laurea triennale",
+          "field_of_study": "Fisica",
+          "start_date": "2006-09",
+          "end_date": "2010-06",
+          "gpa": "2.1",
+          "description": "Tesi sulla modellazione della turbolenza di scia negli avvicinamenti paralleli ravvicinati."
+        }
+      ],
+      "projects": [
+        {
+          "project_name": "Pacchetto briefing per l'inverno alpino",
+          "role": "Coautore",
+          "project_url": "",
+          "repository_url": "",
+          "start_date": "2023-09",
+          "end_date": "2023-12",
+          "description": "Ha scritto con il reparto addestramento il pacchetto briefing per la prima stagione sciistica della compagnia verso Innsbruck e Chambéry.",
+          "technologies_used": [
+            "EFB",
+            "Lido mPilot"
+          ],
+          "highlights": [
+            "Adottato in tre basi negli inverni 2023 e 2024."
+          ]
+        }
+      ],
+      "skills": {
+        "summary_text": "",
+        "categorized": [
+          {
+            "category_name": "Tempo di volo",
+            "skill_list": [
+              "Totale 6.400 h",
+              "Famiglia A320 4.900 h",
+              "ATR 72 1.250 h",
+              "PIC 380 h",
+              "Multi-crew 6.150 h"
+            ]
+          },
+          {
+            "category_name": "Aeromobili",
+            "skill_list": [
+              "A320",
+              "A321neo",
+              "ATR 72-600",
+              "Cessna 172",
+              "Piper Seneca"
+            ]
+          },
+          {
+            "category_name": "Operazioni",
+            "skill_list": [
+              "CAT IIIA",
+              "RNP AR",
+              "Nozioni di ETOPS",
+              "Avvicinamento ripido"
+            ]
+          },
+          {
+            "category_name": "Addestramento",
+            "skill_list": [
+              "Istruzione in linea (LTFO)",
+              "Facilitazione CRM",
+              "Istruzione PPL e volo notturno"
+            ]
+          },
+          {
+            "category_name": "Sistemi",
+            "skill_list": [
+              "EFB e Lido mPilot",
+              "Prestazioni Flysmart",
+              "ACARS",
+              "Sistemi di turnazione equipaggi"
+            ]
+          },
+          {
+            "category_name": "Competenze trasversali",
+            "skill_list": [
+              "Gestione delle risorse dell'equipaggio",
+              "Istruzione in linea",
+              "Calma sotto pressione"
+            ]
+          }
+        ]
+      },
+      "certifications": [
+        {
+          "name": "ATPL(A) EASA, senza restrizioni",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "IE.FCL.ATPL.40218",
+          "credential_url": "",
+          "date_obtained": "2016-11",
+          "expiration_date": ""
+        },
+        {
+          "name": "Abilitazione per tipo A320, IR",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2016-04",
+          "expiration_date": "2027-04"
+        },
+        {
+          "name": "Certificato medico di classe 1",
+          "issuing_organization": "Irish Aviation Authority",
+          "credential_id": "",
+          "credential_url": "",
+          "date_obtained": "2026-08",
+          "expiration_date": "2027-08"
+        }
+      ],
+      "awards": [
+        {
+          "name": "Encomio del comandante",
+          "awarding_body": "Emerald Skies Airlines",
+          "date_awarded": "2024-02",
+          "description": "Per il coordinamento dell'equipaggio durante un cambio di destinazione con un'emergenza medica a bordo."
+        }
+      ],
+      "publications": [
+        {
+          "title": "Briefing per l'inverno alpino",
+          "publisher_or_conference": "Irish Pilots' Association Journal",
+          "publication_date": "2024-10",
+          "url": "",
+          "description": "Lezioni da due inverni negli aeroporti di montagna."
+        }
+      ],
+      "volunteer_experience": [
+        {
+          "organization_name": "Young Aviators Ireland",
+          "role": "Mentore di orientamento",
+          "cause": "Istruzione",
+          "start_date": "2019-01",
+          "end_date": "present",
+          "description": "Segue i neodiplomati che pensano a una carriera di volo e interviene alle giornate di orientamento nelle scuole.",
+          "highlights": []
+        }
+      ],
+      "languages": [
+        {
+          "language_name": "Inglese",
+          "proficiency": "Madrelingua, ICAO livello 6"
+        },
+        {
+          "language_name": "Irlandese",
+          "proficiency": "Fluente"
+        },
+        {
+          "language_name": "Francese",
+          "proficiency": "Conversazione (B1)"
+        }
+      ]
+    }
+  }
+}
