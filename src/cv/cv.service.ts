@@ -741,78 +741,44 @@ export class CvService {
   }
 
   /**
-   * Generate a human-friendly filename for CV PDFs
-   * Format: {FullName}_{CompanyName}_{JobTitle}_{Month-Year}_{CV_ID_Short}.pdf
-   * Falls back to CV name if company/job info is missing
-   * Includes short CV ID to ensure uniqueness
+   * Whose CV and for which role: the CV's full name, and the job's title or
+   * else the CV's target title.
    */
-  private generateHumanFriendlyFilename(cvMetadata: CvMetadata): string {
-    const sanitize = (str: string): string => {
-      return str
-        .replace(/[^a-zA-Z0-9\s-]/g, '') // Remove special chars except spaces and hyphens
-        .replace(/\s+/g, '_') // Replace spaces with underscores
-        .substring(0, 50); // Limit length
+  private pdfIdentity(cvMetadata: CvMetadata): {
+    name: string;
+    title: string;
+  } {
+    const aboutMe = (
+      cvMetadata.preview_content as {
+        about_me?: { full_name?: unknown; target_job_title?: unknown };
+      } | null
+    )?.about_me;
+    const text = (value: unknown) =>
+      typeof value === 'string' ? value.trim() : '';
+    return {
+      name: text(aboutMe?.full_name),
+      title: text(cvMetadata.job_title) || text(aboutMe?.target_job_title),
     };
+  }
 
-    // Get user's full name from preview_content
-    let fullName = '';
-    if (cvMetadata.preview_content) {
-      const previewContent = cvMetadata.preview_content as {
-        about_me?: { full_name?: string };
-      };
-      if (previewContent.about_me?.full_name) {
-        fullName = sanitize(previewContent.about_me.full_name);
-      }
-    }
-
-    // Get month-year
-    const date = new Date();
-    const monthYear = date.toLocaleDateString('en-US', {
-      month: 'short',
-      year: 'numeric',
-    });
-
-    // Build filename parts
-    const parts: string[] = [];
-
-    // Check if we have job context (company or job title)
-    const hasJobContext = !!(cvMetadata.company_name || cvMetadata.job_title);
-
-    if (hasJobContext) {
-      // If CV is for a specific job, use: FullName_Company_JobTitle format
-      if (fullName) {
-        parts.push(fullName);
-      }
-      if (cvMetadata.company_name) {
-        parts.push(sanitize(cvMetadata.company_name));
-      }
-      if (cvMetadata.job_title) {
-        parts.push(sanitize(cvMetadata.job_title));
-      }
-    } else {
-      // If CV is NOT for a specific job, use the CV name as the primary identifier
-      if (cvMetadata.cv_name) {
-        parts.push(sanitize(cvMetadata.cv_name));
-      } else if (fullName) {
-        // Fallback to full name if no CV name
-        parts.push(fullName);
-      }
-    }
-
-    // Add month-year
-    parts.push(monthYear.replace(/\s+/g, '_'));
-
-    // Fallback to generic name if still empty
-    if (parts.length === 1) {
-      // Only has month-year
-      parts.unshift('Resume');
-    }
-
-    // Add short CV ID (first 8 chars) to ensure uniqueness
-    const shortId = cvMetadata.id.substring(0, 8);
-    parts.push(shortId);
-
-    return `${parts.join('_')}.pdf`;
+  /**
+   * The PDF's name as recruiters search for it, First_Last_Job_Title.pdf.
+   * Accents are dropped ("José" is "Jose") so the name stays plain ASCII in
+   * every storage provider's download header.
+   */
+  private pdfFileName(cvMetadata: CvMetadata): string {
+    const plain = (text: string): string =>
+      text
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .replace(/[^a-zA-Z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '_')
+        .substring(0, 50)
+        .replace(/_+$/, '');
+    const { name, title } = this.pdfIdentity(cvMetadata);
+    const parts = [plain(name), plain(title)].filter(Boolean);
+    return `${parts.join('_') || 'CV'}.pdf`;
   }
 
   /**
@@ -1341,20 +1307,20 @@ export class CvService {
         };
       }
 
+      const { name, title } = this.pdfIdentity(cvMetadata);
       const pdfBuffer = await this.pdfGenerationService.generatePdf(
         finalHtml,
         styleVariables,
         baseCss,
+        [name, title].filter(Boolean).join(' - ') || 'CV',
       );
 
-      // Generate human-friendly filename
-      this.logger.log(
-        `Generating filename for CV ${cvId}. CV Name: "${cvMetadata.cv_name}", Company: "${cvMetadata.company_name}", Job Title: "${cvMetadata.job_title}"`,
-      );
-      const pdfFileName = this.generateHumanFriendlyFilename(cvMetadata);
-      this.logger.log(`Generated filename: ${pdfFileName}`);
+      // The folder keeps two CVs with the same name and title apart, so the
+      // file itself carries only what a recruiter searches for
+      const pdfFileName = this.pdfFileName(cvMetadata);
+      this.logger.log(`PDF file name for CV ${cvId}: ${pdfFileName}`);
       const sanitizedUserId = sanitizeUserIdForStorage(auth0_user_id);
-      const filePath = `users/${sanitizedUserId}/cvs/${pdfFileName}`;
+      const filePath = `users/${sanitizedUserId}/cvs/${cvMetadata.id}/${pdfFileName}`;
 
       const uploadResult = await this.storageService.upload(
         Buffer.from(pdfBuffer),
@@ -1409,8 +1375,8 @@ export class CvService {
         return failure(this.changedDuringExport());
       }
 
-      // The name has the month in it: an export of another month leaves the
-      // older file with no row pointing to it
+      // A new name or title, or a file from before the per-CV folders, leaves
+      // the older file with no row pointing to it
       if (previousPdf && previousPdf !== uploadResult.path) {
         try {
           await this.storageService.delete(previousPdf);

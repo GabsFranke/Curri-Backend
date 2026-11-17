@@ -11,6 +11,13 @@ import type { PageMargins } from './style-utils';
 /** A template opts in by setting this custom property to 1 on .cv-container. */
 const FILL_LAST_PAGE_PROPERTY = '--cv-fill-last-page';
 
+const escapeHtml = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
 @Injectable()
 export class PdfGenerationService {
   constructor(
@@ -81,10 +88,12 @@ export class PdfGenerationService {
     );
   }
 
+  /** `title` becomes the PDF's Title property, which some systems show or index. */
   async generatePdf(
     htmlContent: string,
     styleVariables: StyleVariables,
     baseCss: string,
+    title = 'CV',
   ): Promise<Buffer> {
     try {
       return await this.browserPool.withPage(async (page) => {
@@ -126,7 +135,7 @@ export class PdfGenerationService {
         <html>
         <head>
           <meta charset="utf-8">
-          <title>CV</title>
+          <title>${escapeHtml(title)}</title>
           <style>
             /* PDF rendering optimizations - preserve exact colors and backgrounds */
             * {

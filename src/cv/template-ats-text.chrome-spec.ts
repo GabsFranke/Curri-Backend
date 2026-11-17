@@ -16,6 +16,7 @@ import type { TemplateParts } from './template-check.service';
 const { PDFParse } = require('pdf-parse') as {
   PDFParse: new (options: { data: Buffer }) => {
     getText: () => Promise<{ text: string }>;
+    getInfo: () => Promise<{ info?: { Title?: string } }>;
     destroy: () => Promise<void>;
   };
 };
@@ -111,5 +112,22 @@ describe('ATS-friendly seeds as a parser reads them', () => {
     expect(text).toMatch(/SKILLS/i);
     // Single letters in a row: "W O R K", or "I D" before the next word.
     expect(text.match(/(?<!\p{L})(?:\p{L} ){2,}/gu) ?? []).toEqual([]);
+  });
+
+  it("writes the name and title it is given into the PDF's Title property", async () => {
+    const pdf = await pdfs.generatePdf(
+      '<p>José Pérez</p>',
+      {} as never,
+      '',
+      'José Pérez - Senior Backend Engineer & <Lead>',
+    );
+    const parser = new PDFParse({ data: pdf });
+    try {
+      expect((await parser.getInfo()).info?.Title).toBe(
+        'José Pérez - Senior Backend Engineer & <Lead>',
+      );
+    } finally {
+      await parser.destroy();
+    }
   });
 });

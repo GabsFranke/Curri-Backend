@@ -1461,6 +1461,68 @@ describe('CvService - Advanced CV Management', () => {
       expect(mockPdfGenerationService.generatePdf).toHaveBeenCalledTimes(1);
     });
 
+    describe('the file a recruiter gets', () => {
+      const exportWith = async (row: Record<string, unknown>) => {
+        useTemplate(NO_SPOT);
+        mockPrismaService.cvMetadata.findUnique.mockResolvedValue({
+          ...cvRow,
+          ...row,
+        });
+        await service.generateAndStorePdf('user123', 'cv1');
+        const [, path] = mockStorageService.upload.mock.calls[0] as [
+          Buffer,
+          string,
+        ];
+        const [, , , title] = mockPdfGenerationService.generatePdf.mock
+          .calls[0] as [string, unknown, string, string];
+        return { path, title };
+      };
+
+      it("is First_Last_Job_Title.pdf, in the CV's own folder, accents dropped, the company left out", async () => {
+        const { path, title } = await exportWith({
+          company_name: 'Acme',
+          job_title: 'Senior Backend Engineer',
+          preview_content: { about_me: { full_name: 'José Pérez' } },
+        });
+
+        expect(path).toBe(
+          'users/user123/cvs/cv1/Jose_Perez_Senior_Backend_Engineer.pdf',
+        );
+        expect(title).toBe('José Pérez - Senior Backend Engineer');
+      });
+
+      it("takes the CV's target title when the CV is for no job", async () => {
+        const { path, title } = await exportWith({
+          preview_content: {
+            about_me: {
+              full_name: 'Ann Lee',
+              target_job_title: 'Data Analyst',
+            },
+          },
+        });
+
+        expect(path).toBe('users/user123/cvs/cv1/Ann_Lee_Data_Analyst.pdf');
+        expect(title).toBe('Ann Lee - Data Analyst');
+      });
+
+      it('is CV.pdf when the CV has neither a name nor a title', async () => {
+        const { path, title } = await exportWith({ preview_content: {} });
+
+        expect(path).toBe('users/user123/cvs/cv1/CV.pdf');
+        expect(title).toBe('CV');
+      });
+
+      it('replaces a PDF stored under the old dated name', async () => {
+        await exportWith({
+          pdf_storage_location_key: 'users/user123/cvs/My_CV_Jan_2026_cv1.pdf',
+        });
+
+        expect(mockStorageService.delete).toHaveBeenCalledWith(
+          'users/user123/cvs/My_CV_Jan_2026_cv1.pdf',
+        );
+      });
+    });
+
     it('fails the export, and never prints the placeholder, when the photo cannot be read', async () => {
       useTemplate(WITH_SPOT);
       mockUserPhotoService.dataUriFor.mockRejectedValue(

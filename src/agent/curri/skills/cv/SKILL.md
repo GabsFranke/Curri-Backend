@@ -56,6 +56,8 @@ Every section has a title the user can rename (update_section_title with the sec
 ## Writing CV content
 
 - Start bullets with a strong verb, lead with impact, and use a number only when the profile facts have it. One or two lines per bullet.
+- Name the tool, platform or certification the profile names, never a general term for it: "Salesforce", not "CRM software"; "Power BI", not "BI dashboards". Recruiters search for the names.
+- Write job titles in full: "Senior Account Executive", not "Sr. Account Exec".
 - No filler and no keyword stuffing. No generic claims the profile does not show: "proven track record", "extensive experience in", "recognized expert", "passionate about" (unless the user said it), "strong open-source contributions" (unless the profile has the projects).
 - Skills: 8 to 15 in total, grouped, with no ratings or skill bars.
 - Length: one page up to 10 years of experience, two pages beyond that. Aim for 3 to 5 bullets per role: 4 to 5 for the most recent, 2 to 3 for older ones, and 1 to 2 for roles older than 10 years or leave them out. Up to 3 roles for under 10 years, 4 beyond. Projects: up to 2 for juniors, 1 for mid level if they add skills the jobs do not show, none for very senior profiles. Education: usually one entry.

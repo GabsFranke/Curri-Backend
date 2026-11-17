@@ -138,7 +138,11 @@ export class CvMetadataDto {
   @IsObject() // Basic validation, more specific schema validation done by agent/service
   preview_content?: Prisma.JsonValue | null;
 
-  @ApiProperty({ example: 'users/user_123abc/cvs/my_cv.pdf', required: false })
+  @ApiProperty({
+    example:
+      'users/user_123abc/cvs/1f6b2c4e-8d3a-4b7e-9c1d-2a5e7f9b0c3d/Jane_Doe_Senior_Backend_Engineer.pdf',
+    required: false,
+  })
   @IsOptional()
   @IsString()
   pdf_storage_location_key?: string | null;
@@ -474,7 +478,7 @@ export class CvDownloadUrlDto {
   downloadUrl: string;
 
   @ApiProperty({
-    example: 'my_awesome_cv_2024-05-30_a1b2c3d4.pdf',
+    example: 'Jane_Doe_Senior_Backend_Engineer.pdf',
     required: false,
   })
   @IsOptional()
